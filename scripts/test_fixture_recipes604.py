@@ -71,6 +71,50 @@ class FixtureRecipes604Tests(unittest.TestCase):
             with self.assertRaises(Exception):
                 fr.build(root / 'out-scroll', plain=0, canvas=1, seed=604, composition=1, composition_manifests=[scroll_manifest])
 
+    POSTER_SOURCE = {
+        'schema_version': 1, 'archetype': 'grid_matrix', 'theme': 'dark', 'seed': 1,
+        'appearance': {'version': 1, 'composition': {
+            'version': 5,
+            'background': {'colors': [10, 20], 'locations': [0.0, 1.0]},
+            'definitions': {'poster': {'kind': 'composite_card', 'width': 240, 'height': 360}},
+            'contents': {'p0': {'title': 'Poster', 'seed': 1}},
+            'styles': {},
+            'regions': [{'id': 'grid', 'axis': 'grid', 'columns': 4, 'frame': [80, 80, 1100, 400], 'gap': 40,
+                         'content_insets': [0, 0, 0, 0], 'items': [{'id': 'p0', 'component': 'poster', 'content': 'p0'}]}],
+        }},
+        'capture_selection': {'version': 1, 'target_element_ids': ['p0'], 'max_targets': 1},
+    }
+
+    def test_poster_variant_keeps_every_card_fully_visible_with_card_targets(self):
+        """H2 capture audit requires fully visible cards and focus targets drawn from those cards."""
+        import random
+        for seed in range(300):
+            recipe = fr.poster_variant(self.POSTER_SOURCE, random.Random(seed), seed)
+            comp = recipe['appearance']['composition']
+            region = comp['regions'][0]
+            card = comp['definitions']['poster']
+            cards = [item['id'] for item in region['items']]
+            exp = fcq.expected_from_composition(recipe)
+            scale = (2160 / 1080) * (8 / 9)
+            with self.subTest(seed=seed):
+                self.assertEqual(recipe['element_count'], len(cards))
+                self.assertEqual(set(comp['contents']), set(cards))
+                self.assertEqual(exp['offscreenControls'], [])
+                self.assertEqual(set(exp['visibleControls']), set(cards))
+                for box in (c['box'] for c in exp['visibleControls'].values()):
+                    self.assertAlmostEqual(box[2], card['width'] * scale, delta=0.02)
+                    self.assertAlmostEqual(box[3], card['height'] * scale, delta=0.02)
+                x, y, w, h = region['frame']
+                self.assertLessEqual(x + w, 1920 - 60)
+                self.assertLessEqual(y + h, 1080 - 60)
+                targets = recipe['capture_selection']['target_element_ids']
+                self.assertEqual(len(targets), len(set(targets)))
+                self.assertTrue(set(targets) <= set(cards))
+                self.assertEqual(len(targets), min(6, len(cards)))
+        self.assertEqual(fr.poster_variant(self.POSTER_SOURCE, random.Random(7), 7),
+                         fr.poster_variant(self.POSTER_SOURCE, random.Random(7), 7))
+        self.assertEqual(self.POSTER_SOURCE['appearance']['composition']['regions'][0]['items'][0]['id'], 'p0')
+
 
 if __name__ == '__main__':
     unittest.main()

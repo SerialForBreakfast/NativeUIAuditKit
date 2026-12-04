@@ -29,7 +29,7 @@ class Tests(unittest.TestCase):
  def test_runtime_identity_from_exact_canonical_taxonomy_bytes(self):
   base=json.loads((R/'Research/schemas/category_map.json').read_text())['categories']
   append=json.loads((R/'Research/schemas/category_map.v1.1.json').read_text())['append']
-  source=(R/'NativeUIAuditKitModels/Sources/NativeUIAuditKitModels/ModelTaxonomyBinding.swift').read_text()
+  source=(R/'NativeUIAuditKitModels/Sources/NativeUIModelContracts/ModelTaxonomyBinding.swift').read_text()
   for version,categories in [('1.0',base),('1.1',base+append)]:
    canonical=json.dumps({'version':version,'categories':categories},sort_keys=True,separators=(',',':'),ensure_ascii=True).encode('utf-8')
    constant=re.search(r'case "'+re.escape(version)+r'": return "([0-9a-f]{64})"',source).group(1)

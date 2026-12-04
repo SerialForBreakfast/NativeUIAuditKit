@@ -688,3 +688,7 @@ That runtime module excludes authoring imports. Legacy specifications keep their
 
 Results remain provisional for Joe. State agreement measures workflow behavior, not independent model accuracy.
 See [the preparation plan](../../Research/Plans/LangGraphPreparation586.md).
+
+## YOLOX preparation (T108)
+
+T108 calls `yolox_queue667.queue_run` through the existing runner. It requires configuration, initialization, membership, benchmark and optimizer-qualification inputs. The independent trainer fixes 100 epochs, 640 input, seeds 371/372, and the 10-role contract. Qualification binds trainer and device-adapter hashes. CPU is currently component-qualified; MPS is not. A compiled description is not execution approval. See `Research/Plans/YOLOXRunner667.md` and `reports/work/LICENSE667/runner-preparation/README.md` for exact draft jobs, limits and unresolved runtime checks. No queue-level continuation claim follows from the optimizer component test.

@@ -5420,3 +5420,51 @@ Why this matters: retries and load changes cannot fix an app that never idles; t
 - Also (Plozz, 2026-11-25): an app's own CloudKit entitlement check can pass for an unsigned build when it treats a missing provisioning profile as allowed.
   Check for a signed-in iCloud identity (`ubiquityIdentityToken`) before `CKContainer(identifier:)` in controlled capture builds.
   A lost-connection XCTest error (10009) at the first snapshot can be this launch crash; read the attached crash log first.
+
+### BP-122: A trainer's own timer must use the job's recorded limit — TRAIN666, 2026-11-26
+- What went wrong: `train_detector604.queue_run` passed the fixed 43,200 s default to its internal timer. The H2 jobs had a recorded 86,400 s limit, so every fit above 12 h would have stopped at 12 h with a trainer timeout, not at the runner limit.
+- Correct approach: read the timer value from `spec['limits']['timeoutSeconds']` (minus a short margin) inside the adapter. A per-spec-hash override then applies to both the runner and the trainer.
+- Also: a fit above the 86,400 s validator maximum cannot finish by EXTENSION408 restarts, because a restart starts again at epoch 0. Split 1 schedule into chained chunk jobs that resume the full Ultralytics checkpoint (`stopEpoch`, `startEpoch`, `resume.pt`). Copy `last.pt` before `final_eval`, because `final_eval` strips the optimizer.
+- Why it matters: the fault wastes 12 h of runner time per fit and gives no result. Specs pin the trainer source, so a fix needs successor jobs for unstarted fits.
+
+### BP-123: Score a device-control result by exit code, `success` and typed outcome together — QA666, 2026-11-27
+- What went wrong: the QA666 probe counted a TTR result as a pass when `success` was true. TTR returns `success: true` with exit 1 for a stopped route and a refused intent. A failed `simulator diagnose` returns exit 0 with `success: true`. The probe reported these results as passes. Also, 1 route recording moved focus off the route origin, so every later trial stopped with `origin_mismatch`.
+- Correct approach: an accept case needs `success` true, exit 0 and the success outcome. A refuse case needs `success` false, a non-zero exit, JSON output and a specific cause. Verify the starting state before each stateful probe. Put destructive and tamper cases on copies. Check health (queue, leases, app process ID) after each probe.
+- Also: test request size against the transport. The `tvtestrig-mcp` helper does not answer a JSON-RPC line over 65,536 bytes, so a client without its own timeout waits forever.
+- Why it matters: 1 wrong scoring rule hides real faults and reports false passes. See [TTRProductionQAStrategy](TTRProductionQAStrategy.md) for the full QA rules.
+
+### BP-CLEANUP-01 — Keep fixed runtime folders when you clean `.build/debug-output` (2026-11-29)
+
+- What went wrong: a cleanup removed `.build/debug-output/focus-launch` because it was older than 7 days. `scripts/focus_runtime.py` requires `focus-launch/tmp` to exist and stops with `missing_project_runtime_tmp_setup`.
+- Correct approach: before you delete entries of `.build/debug-output`, search `scripts/` for fixed `debug-output/<name>` paths. Keep each folder that a script requires but does not create.
+- Why it matters: the deletion check found no open files and no running process, but a later scoring run failed. Age and "not in use now" do not prove that a path is not needed.
+
+## Core AI runtime selection and assembled detector parity — LICENSE667, December 1, 2026
+
+What went wrong: an isolated Core AI package installation selected its bundled development runtime. Its timing did not measure the OS framework. Also, ten-role Nano raw outputs passed parity while the ALL-compute detector pipeline dropped all post-NMS detections.
+
+Correct approach: verify the loaded runtime before timing. On this supported macOS host, set USE_OS_COREAI=1 explicitly and retain the runtime selection log. Require raw-output and complete post-NMS parity separately for each compute mode. CPU parity does not qualify ALL mode. Preserve failed artifacts and compare identical pixels, weights, thresholds and output materialization.
+
+Why it matters: a valid network export can still fail in the assembled pipeline. Runtime selection can change performance without changing weights. Neither result establishes real-app accuracy.
+
+December 1 follow-up: an FP32 identity network between ML Program outputs and native NMS restores the ten-role ALL-compute result. All 20 calibration images pass, with all 60 matches. CPU and the 80-class regression also pass. Use `make_nms_materializer` in the isolated YOLOX exporter. Preserve thresholds and the public output shapes. This is an observed boundary workaround, not a proven explanation of Apple's internal backend. Requalify latency after adding it.
+
+## YOLOX device and checkpoint qualification — December 1, 2026
+
+What went wrong: legacy Tensor.type strings reject torch.mps.FloatTensor. Explicit device/dtype adapters then expose an MPS backward operation without deterministic support. A successful model load does not establish training support.
+
+Correct approach: test actual loss, backward, optimizer and EMA updates on each intended backend. Compare uninterrupted execution with a fresh-instance checkpoint restore. Verify changed trainable parameters, not only BatchNorm buffers. Keep strict determinism when it is part of the recipe. Do not silently fall back to CPU or relax it. Qualify full epochs and queue-level continuation separately from component updates.
+
+Why it matters: CPU update and resume tests pass while MPS fails. Job specifications must name the qualified backend and pin its implementation and qualification receipt.
+
+### BP-YOLOX-01 — Read the Core ML compute plan before you change precision; measure the shipped model's drift first (2026-12-01)
+
+- What went wrong: a YOLOX float16 export was slower than float32, and the first explanation was precision. The compute plan showed 2 SPP `max_pool` ops (kernels 9 and 13) on the CPU, which split the Neural Engine graph. Separately, the 1 px / 0.01 parity rule was set without a check of what the shipped YOLO11n float16 export meets (5.0 px, 0.020).
+- Correct approach: compile into the project (`xcrun coremlc compile`) and read `MLComputePlan` per op first. Replace large stride-1 max pools with cascaded pool-5 ops (exact). Before you set a parity rule for a new export, measure the same rule on the shipped model.
+- Why it matters: device placement, not precision, decided the speed. A rule that the shipped model fails cannot separate a good export from a bad one.
+
+### BP-YOLOX-02 — Boolean mask indexing blocks deterministic MPS training (2026-12-01)
+
+- What went wrong: `x[mask]` with gradients uses `index_put` with accumulation in the backward pass. MPS has no deterministic kernel for it, so `torch.use_deterministic_algorithms(True)` stops training.
+- Correct approach: when the selected indices are unique, use `torch.masked_select(x, mask[:, None]).view(-1, C)`. The values are the same and the backward pass is deterministic. Test exact CPU equality of losses and gradients.
+- Why it matters: the change halves the YOLOX fit time (MPS about 0.5 s per update against about 1 s on CPU) without loosening determinism.

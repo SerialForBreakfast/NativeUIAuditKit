@@ -10,6 +10,7 @@ from experiment_templates import checked, pin
 CATALOG_FIELDS={'task','outcomes','hypothesis','controlledComparison'}
 
 CONTRACTS={
+ 'T108':({'configuration','initialization','membership','benchmark','qualification'},set(),'yolox_queue667.queue_run','training','training'),
  'T107':({'configuration','initialization','membership'},set(),'train_detector604.queue_run','training','training'),
  'T105':({'model','manifest'},set(),'role_detector567.score','artifact','diagnostic'),
  'T106':({'baseline','candidate'},set(),'role_detector567.compare','artifact','diagnostic'),
@@ -140,7 +141,7 @@ def build(doc):
     q.require(doc['version']=='hcf-template-description-v1','description_version')
     q.require(doc['template'] in CONTRACTS,'template_unknown')
     inputs,parameters,step,kind,authority=CONTRACTS[doc['template']]
-    optional={'T03':{'staging'},'T10':{'sourceReport','sourcePackage'},'T18':{'membership'},'T21':{'membership'},'T41':{'candidate'},'T47':{'prior','rule'},'T56':{'baseline'},'T96':{'bias','donor-base-bn'}}.get(doc['template'],set())
+    optional={'T03':{'staging'},'T10':{'sourceReport','sourcePackage'},'T18':{'membership'},'T21':{'membership'},'T41':{'candidate'},'T47':{'prior','rule'},'T56':{'baseline'},'T96':{'bias','donor-base-bn'},'T107':{'resume','resumeBest','resumeHistory'}}.get(doc['template'],set())
     q.require(inputs<=set(doc['inputs']) and set(doc['inputs'])<=inputs|optional,'template_inputs')
     # T47 `scorer` is optional so that registered T47 specifications keep their identity.
     # B405-125/B405-119: T20 `taxonomy` and T25 `kernelSettings` are optional for the same reason.
@@ -208,19 +209,33 @@ def build(doc):
         q.require(doc['capture']['plan']==doc['inputs']['recipe'],'capture_recipe_binding')
     if authority=='training':
         # TRAIN666 applies at compilation. Historical specs and their retries stay valid.
-        if doc['template'] in ('T89', 'T107'):
+        if doc['template'] in ('T89', 'T107', 'T108'):
             prediction = doc['training'].get('expectedScoreboardChange')
             q.require(isinstance(prediction, str) and bool(prediction.strip()),
                       'training_expected_scoreboard_change')
         q.require(doc['training']['initialization']==doc['inputs']['initialization'],'training_initialization_binding')
         q.require(doc['inputs']['membership'] in doc['training']['membership'],'training_membership_binding')
         # T49 keeps the frozen 10-epoch FOCUS366 recipe. T107 allows 1-300 epochs (RESET604 100-epoch default). Other training templates use 30 epochs.
-        if doc['template']=='T107':
+        if doc['template'] in ('T107','T108'):
             q.require(isinstance(doc['training']['epochs'],int) and 1<=doc['training']['epochs']<=300 and doc['training']['resume']=='restart','training_variant')
         else:
             q.require(doc['training']['epochs']==(10 if doc['template']=='T49' else 30) and doc['training']['resume']=='restart','training_variant')
         config=q.load(checked(doc['inputs']['configuration']))
         q.require(config['initialization']==doc['inputs']['initialization'],'training_configuration_binding')
+        if doc['template']=='T107':
+            # TRAIN666 H2 arm C: chained chunks of 1 fit. A resumed chunk takes all 3 outputs of the previous chunk.
+            chunked={'resume','resumeBest','resumeHistory'}&set(doc['inputs'])
+            q.require(chunked in (set(),{'resume','resumeBest','resumeHistory'}),'training_chunk_inputs')
+            q.require(('startEpoch' in config)==bool(chunked),'training_chunk_start')
+            epochs=doc['training']['epochs']
+            q.require(config.get('epochs',100)==epochs,'training_chunk_epochs')
+            stop,start=config.get('stopEpoch'),config.get('startEpoch',1)
+            q.require(stop is None or type(stop) is int and type(start) is int and 1<=start<=stop<epochs,'training_chunk_stop')
+            q.require(type(start) is int and 1<=start<=epochs,'training_chunk_start')
+    if doc['template']=='T108':
+        from yolox_queue667 import validate_inputs
+        _, recipe, _ = validate_inputs(doc['inputs'])
+        q.require(doc['training']['epochs']==recipe.epochs,'yolox_training_epochs')
     module=step.split('.')[0]
     # The immutable spec records compiler provenance. Only execution sources are runtime inputs.
     sources=[pin(q.MODULES/(module+'.py'))]
@@ -233,6 +248,9 @@ def build(doc):
     stage=[]
     if 'configuration' in doc['inputs']:stage=[dict(to='config.json',**{'from':doc['inputs']['configuration']})]
     pinned=[r for r in doc['inputs'].values() if 'path' in r]
+    if doc['template'] == 'T108':
+        sources.extend(pin(q.MODULES/name) for name in ('train_yolox667.py','yolox_device667.py','detector_training419.py','detector_native_inputs.py','roles559.py'))
+        sources.extend(pin(path) for path in sorted((q.ROOT/'third_party/YOLOX/yolox').rglob('*.py')))
     if doc['template'] == 'T107':
         sources.extend(pin(q.MODULES/name) for name in ('detector_training419.py', 'detector_native_inputs.py', 'roles559.py'))
     if doc['template'] == 'T89':

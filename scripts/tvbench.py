@@ -748,6 +748,98 @@ def score_manifest(manifest, predictions_by_id, classes=None, map_to_roles=False
     return report
 
 
+def _evaluator_code_hashes670():
+    """Record SHA-256 digests of the evaluator and baseline code artifacts."""
+    rel_paths = [
+        'scripts/tvbench.py',
+        'scripts/hcf_metrics670.py',
+        'scripts/hcf_outer_ring670.py',
+        'scripts/comparative_focus604.py',
+        'scripts/nested_filter666.py',
+        'Tools/FocusFallbackTool/main.swift',
+        '.build/debug/FocusFallbackTool',
+    ]
+    hashes = {}
+    for rel in rel_paths:
+        p = q.ROOT / rel
+        if p.is_file():
+            hashes[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return hashes
+
+
+def score_hcf_manifest(manifest, predictions_by_id, classes=None, map_to_roles=False, focus_all=None, allow_sealed_rows=False):
+    """Score a frozen HCF TVBench manifest through tvbench.py with per-app metrics, 95% CIs, and 4-stage attribution."""
+    import hcf_metrics670 as hm
+
+    report = score_manifest(
+        manifest,
+        predictions_by_id,
+        classes=classes,
+        map_to_roles=map_to_roles,
+        focus_all=focus_all,
+        allow_sealed_rows=allow_sealed_rows,
+    )
+    hcf_records = []
+    for c in manifest['cases']:
+        if c.get('status', 'captured') != 'captured':
+            continue
+        cid = c['id']
+        lbl = q.load(q.ROOT / c['labels']['path'])
+        raw_state = (lbl.get('focus') or {}).get('state', 'unknown')
+        if raw_state in ('known_no_focus', 'no_focus', 'verified_no_focus'):
+            proto_state = 'verified_no_focus'
+            target_box = None
+        elif raw_state == 'focused':
+            proto_state = 'focused'
+            target_box = list(lbl['focus']['box'])
+        else:
+            proto_state = raw_state
+            target_box = None
+
+        p = predictions_by_id[cid]
+        sel = p.get('focusBox')
+        band = 'high_confidence_focused' if sel is not None else p.get('focusBand', 'insufficient_evidence')
+        top1_box = p.get('top1Box')
+        if top1_box is None:
+            fex = p.get('focusExecution') or {}
+            cands = [x for x in (fex.get('candidates') or []) if isinstance(x, dict) and x.get('probability') is not None and x.get('box')]
+            if cands:
+                top1_box = list(max(cands, key=lambda x: x['probability'])['box'])
+            elif sel is not None:
+                top1_box = list(sel)
+
+        pre_src = p.get('preDedupeBySource')
+        if pre_src is None:
+            pre_src = {'detections': [list(d['box']) for d in (p.get('detections') or [])]}
+        post_cands = p.get('postDedupeCandidates')
+        if post_cands is None:
+            post_cands = [list(d['box']) for d in (p.get('detections') or [])]
+
+        hcf_records.append(dict(
+            id=cid,
+            app=c['app'],
+            appSlug=c.get('appSlug') or c['app'].split('.')[-1],
+            layoutId=c.get('independentLayoutId') or c.get('layoutId') or cid,
+            captureSequence=c.get('captureSequence') or c.get('flow') or cid,
+            width=int(c['width']),
+            height=int(c['height']),
+            focusState=proto_state,
+            targetBox=target_box,
+            preDedupeBySource=pre_src,
+            postDedupeCandidates=post_cands,
+            top1Box=top1_box,
+            selectedBox=list(sel) if sel is not None else None,
+            band=band,
+        ))
+
+    hcf_summary = hm.evaluate_hcf_by_app(hcf_records, min_independent_layouts=30, iou_threshold=MATCH_IOU)
+    report['hcfMetrics'] = hcf_summary
+    report['independenceCheck'] = hcf_summary['overall']['independenceCheck']
+    report['evaluatorCodeSHA256'] = _evaluator_code_hashes670()
+    report['latencyPolicy'] = 'omitted_python_host_not_coreml_budget'
+    return report
+
+
 def score_pilot():
     """Reproduce the REALAPP554 pilot baseline numbers (23/207 controls, AP50 0.206, focus 0/15)."""
     manifest = q.load(q.ROOT / 'reports/work/REALAPP554/pilot-v2/manifest.json')
@@ -766,6 +858,7 @@ def main():
     p_score.add_argument('--predictions', type=Path, required=True)
     p_score.add_argument('--focus-all', type=Path)
     p_score.add_argument('--roles', action='store_true', help='Map classes to 12 RESET604 roles')
+    p_score.add_argument('--hcf-metrics', action='store_true', help='Compute HCF precision/coverage/Clopper-Pearson & 4-stage attribution')
     p_score.add_argument('--out', type=Path)
 
     p_eval = sub.add_parser('eval', help='Evaluate a Core ML .mlpackage on a manifest')
@@ -787,9 +880,21 @@ def main():
     elif args.cmd == 'score':
         manifest = q.load(args.manifest)
         preds = q.load(args.predictions)
+        if args.hcf_metrics and not (isinstance(manifest, dict) and manifest.get('cases') and manifest['cases'][0].get('labels')):
+            import hcf_metrics670 as hm
+            rows = preds['records'] if isinstance(preds, dict) and 'records' in preds else preds
+            hcf_report = hm.evaluate_hcf_records(rows)
+            print(json.dumps(hcf_report, indent=2))
+            if getattr(args, 'out', None):
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                q.save(args.out, hcf_report, replace=True)
+            return
         by_id = {r['id']: r for r in preds['cases']} if isinstance(preds, dict) and 'cases' in preds else preds
         focus_all = q.load(args.focus_all) if args.focus_all else None
-        report = score_manifest(manifest, by_id, map_to_roles=args.roles, focus_all=focus_all)
+        if args.hcf_metrics:
+            report = score_hcf_manifest(manifest, by_id, map_to_roles=args.roles, focus_all=focus_all)
+        else:
+            report = score_manifest(manifest, by_id, map_to_roles=args.roles, focus_all=focus_all)
     else:
         manifest = q.load(args.manifest)
         if manifest.get('baseline'):
@@ -814,6 +919,12 @@ def main():
         sealed=report['sealed'],
         uncertainty=report['uncertainty'],
     )
+    if 'hcfMetrics' in report:
+        summary['hcfMetrics'] = {
+            'overall': report['hcfMetrics']['overall'],
+            'equalAppMeans': report['hcfMetrics']['equalAppMeans'],
+        }
+        summary['independenceCheck'] = report['independenceCheck']
     print(json.dumps(summary, indent=2))
     if getattr(args, 'out', None):
         args.out.parent.mkdir(parents=True, exist_ok=True)

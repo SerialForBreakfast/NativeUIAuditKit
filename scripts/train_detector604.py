@@ -6,6 +6,9 @@ Follows RESET604 rules:
   with UI-coordinate-safe geometry (`fliplr=0`, `flipud=0`, `degrees=0`, `mosaic=0`, `amp=False`).
 - Reuses `detector_training419.prepare` for strict pixel/group/label validation and `research_execution_policy.TRAINING_SECONDS` (43,200 s).
 - Exports shipping Core ML `.mlpackage` (NMS enabled, FP16) for immediate `tvbench.py eval` scoring.
+- TRAIN666 H2 arm C: 1 fit can run as chained chunk jobs. A chunk stops after `stopEpoch` and keeps the full
+  Ultralytics checkpoint (`resume.pt`, with optimizer and EMA). The next chunk resumes it with the same schedule,
+  seed and data. Resume is not bit-identical: the data order after the boundary uses a new random state.
 """
 import argparse
 import contextlib
@@ -72,13 +75,59 @@ AUGMENTATION = {
 }
 
 
+CHUNK_FILES = ('resume.pt', 'chunk-best.pt', 'chunk-results.csv')
+
+
+def _stop_after(model, stop_epoch, out_dir):
+    """Stop the fit after epoch `stop_epoch` (1-based). Copy the full checkpoint before `final_eval` strips it."""
+    import shutil
+
+    def on_model_save(trainer):
+        if trainer.epoch + 1 == stop_epoch:
+            shutil.copyfile(trainer.last, out_dir / 'resume.pt')
+            if trainer.best.is_file():
+                shutil.copyfile(trainer.best, out_dir / 'chunk-best.pt')
+            trainer.stop = True
+
+    model.add_callback('on_model_save', on_model_save)
+
+
+def _resume_input(resume, dataset_yaml, detector_dir, out_dir):
+    """Prepare a chunk resume: own copies of the checkpoint, best weights and history in this output folder.
+
+    Return (checkpoint path, completed epochs). The checkpoint data and save paths point to this folder.
+    """
+    import shutil
+    import torch
+    detector_dir.joinpath('weights').mkdir(parents=True)
+    shutil.copyfile(resume['best'], detector_dir / 'weights/best.pt')
+    shutil.copyfile(resume['history'], detector_dir / 'results.csv')
+    ckpt = torch.load(resume['checkpoint'], map_location='cpu', weights_only=False)
+    q.require(ckpt.get('optimizer') is not None and isinstance(ckpt.get('epoch'), int) and ckpt['epoch'] >= 0,
+              'train604_resume_not_resumable')
+    ckpt['train_args'] = dict(ckpt['train_args'], data=str(dataset_yaml), save_dir=str(detector_dir), project=str(out_dir), name='detector')
+    path = out_dir / 'resume-input.pt'
+    torch.save(ckpt, path)
+    return path, ckpt['epoch'] + 1
+
+
 def run_training(membership_path, out_dir, weights=q.ROOT / 'yolo11n.pt', epochs=100, imgsz=640,
                  seed=371, lr0=0.01, batch=8, patience=0, allow_non_pretrained=False, export_coreml=False,
-                 max_seconds=policy.TRAINING_SECONDS, augmentation='none'):
-    """Prepare validated YOLO dataset and execute training run with receipt + policy guard."""
+                 max_seconds=policy.TRAINING_SECONDS, augmentation='none', stop_epoch=None, resume=None,
+                 device='mps', _allow_test_size=False):
+    """Prepare validated YOLO dataset and execute training run with receipt + policy guard.
+
+    `stop_epoch` ends this chunk after that epoch (1-based) of the `epochs` schedule.
+    `resume` = dict(checkpoint, best, history) continues a previous chunk of the same fit.
+    `device` and `_allow_test_size` exist for the offline CPU test only.
+    """
     weights = Path(weights).resolve()
     membership_path = Path(membership_path).resolve()
-    validate_config(weights, epochs, imgsz, seed, allow_non_pretrained=allow_non_pretrained)
+    if _allow_test_size:
+        q.require(weights.is_file(), f'train604_weights_missing:{weights}')
+    else:
+        validate_config(weights, epochs, imgsz, seed, allow_non_pretrained=allow_non_pretrained)
+    q.require(stop_epoch is None or type(stop_epoch) is int and 1 <= stop_epoch < epochs, f'train604_invalid_stop_epoch:{stop_epoch}')
     q.require(augmentation in AUGMENTATION, f'train604_invalid_augmentation:{augmentation}')
     q.require(max_seconds is not None and float(max_seconds) > 0, f'train604_invalid_max_seconds:{max_seconds}')
     out_dir = Path(out_dir).resolve()
@@ -95,16 +144,22 @@ def run_training(membership_path, out_dir, weights=q.ROOT / 'yolo11n.pt', epochs
     dataset_yaml, counts = t.prepare(membership, out_dir)
 
     from ultralytics import YOLO
-    model = YOLO(str(weights))
-    t0 = time.monotonic()
-    with _training_watchdog(float(max_seconds)):
-        model.train(
+    detector_dir = out_dir / 'detector'
+    start_epoch = 0
+    if resume is not None:
+        resume_path, start_epoch = _resume_input(resume, dataset_yaml, detector_dir, out_dir)
+        q.require(stop_epoch is None or start_epoch < stop_epoch, 'train604_resume_past_stop')
+        model = YOLO(str(resume_path))
+        train_kwargs = dict(resume=str(resume_path), save_dir=str(detector_dir), device=device, workers=0)
+    else:
+        model = YOLO(str(weights))
+        train_kwargs = dict(
             data=str(dataset_yaml),
             epochs=epochs,
             patience=patience,
             batch=batch,
             imgsz=imgsz,
-            device='mps',
+            device=device,
             workers=0,
             project=str(out_dir),
             name='detector',
@@ -126,6 +181,11 @@ def run_training(membership_path, out_dir, weights=q.ROOT / 'yolo11n.pt', epochs
             degrees=0,
             **AUGMENTATION[augmentation],
         )
+    if stop_epoch is not None:
+        _stop_after(model, stop_epoch, out_dir)
+    t0 = time.monotonic()
+    with _training_watchdog(float(max_seconds)):
+        model.train(**train_kwargs)
     wall_seconds = round(time.monotonic() - t0, 3)
 
     args_yaml = out_dir / 'detector/args.yaml'
@@ -140,6 +200,15 @@ def run_training(membership_path, out_dir, weights=q.ROOT / 'yolo11n.pt', epochs
 
     best_pt = out_dir / 'detector/weights/best.pt'
     last_pt = out_dir / 'detector/weights/last.pt'
+    if stop_epoch is not None:
+        import torch
+        q.require((out_dir / 'resume.pt').is_file(), 'train604_chunk_checkpoint_missing')
+        saved = torch.load(out_dir / 'resume.pt', map_location='cpu', weights_only=False)
+        q.require(saved.get('epoch') == stop_epoch - 1 and saved.get('optimizer') is not None, 'train604_chunk_checkpoint_epoch')
+        shutil_copy = __import__('shutil').copyfile
+        shutil_copy(out_dir / 'detector/results.csv', out_dir / 'chunk-results.csv')
+        if not (out_dir / 'chunk-best.pt').is_file():
+            shutil_copy(best_pt, out_dir / 'chunk-best.pt')
     receipt = dict(
         version='reset604-train-v2',
         membership=dict(path=str(membership_path), sha256=q.digest(membership_path)),
@@ -154,12 +223,14 @@ def run_training(membership_path, out_dir, weights=q.ROOT / 'yolo11n.pt', epochs
         policyMaxSeconds=policy.TRAINING_SECONDS,
         enforcedMaxSeconds=float(max_seconds),
         wallSeconds=wall_seconds,
+        chunk=dict(startEpoch=start_epoch + 1, stopEpoch=stop_epoch or epochs, scheduleEpochs=epochs,
+                   resumed=resume is not None, final=stop_epoch is None),
         resolvedTrainArgs=resolved_args,
         bestPt=dict(path=str(best_pt), sha256=q.digest(best_pt)) if best_pt.is_file() else None,
         lastPt=dict(path=str(last_pt), sha256=q.digest(last_pt)) if last_pt.is_file() else None,
     )
 
-    if export_coreml and best_pt.is_file():
+    if export_coreml and stop_epoch is None and best_pt.is_file():
         coreml_py = q.ROOT / '.venv-coreml/bin/python'
         q.require(coreml_py.is_file(), 'train604_coreml_venv_missing')
         cmd = [
@@ -197,6 +268,18 @@ def queue_run():
     # `best`: Ultralytics best.pt, chosen by calibration-split fitness (TRAIN666 W4). `last`: the D1 fixed-last rule.
     selection = config.get('selection', 'last')
     q.require(selection in ('last', 'best'), f'train604_invalid_selection:{selection}')
+    # TRAIN666 H2 arm C chunks: `stopEpoch` ends a chunk; `startEpoch` plus the 3 resume inputs continue one.
+    stop_epoch = config.get('stopEpoch')
+    resume = None
+    if 'resume' in refs:
+        resume = dict(checkpoint=q.ROOT / refs['resume']['path'], best=q.ROOT / refs['resumeBest']['path'],
+                      history=q.ROOT / refs['resumeHistory']['path'])
+        q.require(type(config.get('startEpoch')) is int, 'train604_resume_start_epoch_missing')
+    else:
+        q.require('startEpoch' not in config, 'train604_start_epoch_without_resume')
+    # The runner stops the job at its recorded limit (a per-spec-hash override can exceed the 43,200 s default).
+    # The trainer timer stops 300 s earlier, so the failure receipt names the cause.
+    max_seconds = max(60, int(spec['limits']['timeoutSeconds']) - 300)
 
     init_path = q.ROOT / refs['initialization']['path']
     mem_path = q.ROOT / refs['membership']['path']
@@ -211,9 +294,12 @@ def queue_run():
         batch=batch,
         patience=patience,
         export_coreml=export_coreml,
-        max_seconds=policy.TRAINING_SECONDS,
+        max_seconds=max_seconds,
         augmentation=augmentation,
+        stop_epoch=stop_epoch,
+        resume=resume,
     )
+    q.require(resume is None or receipt['chunk']['startEpoch'] == config['startEpoch'], 'train604_resume_epoch_mismatch')
     results_csv = OUT / 'detector/results.csv'
     history = []
     if results_csv.is_file():
@@ -223,15 +309,23 @@ def queue_run():
             dict(epoch=int(r['epoch']), trainLoss=sum(float(r[k]) for k in ('train/box_loss', 'train/cls_loss', 'train/dfl_loss')))
             for r in rows
         ]
-    ckpt = OUT / f'detector/weights/{selection}.pt'
+    partial = stop_epoch is not None
+    completed = stop_epoch or epochs
+    q.require(len(history) == completed and [r['epoch'] for r in history] == list(range(1, completed + 1)),
+              'train604_history_epochs')
+    # A partial chunk is not a model result: final.pt is its last epoch, kept only for the evidence check.
+    ckpt = OUT / f'detector/weights/{"last" if partial else selection}.pt'
     if selection == 'last' and not ckpt.is_file():
         ckpt = OUT / 'detector/weights/best.pt'
     q.require(ckpt.is_file(), 'train604_checkpoint_missing')
     shutil.copyfile(ckpt, OUT / 'final.pt')
     q.save(OUT / 'history.json', history, replace=True)
     q.save(OUT / 'fit.json', dict(
-        version='reset604-fit-v1',
-        epochs=epochs,
+        version='reset604-fit-v2',
+        epochs=completed,
+        scheduleEpochs=epochs,
+        chunk=receipt['chunk'],
+        partial=partial,
         imgsz=imgsz,
         seed=seed,
         lr0=lr0,
@@ -246,10 +340,11 @@ def queue_run():
     ), replace=True)
     q.save(OUT / 'benchmark_summary.json', dict(
         version='reset604-fit-v1',
-        epochs=epochs,
+        epochs=completed,
         frames=receipt['counts'],
         modelAccepted=False,
-        decision='Score the exported Core ML package on TVBench development. Training completion is not acceptance.',
+        decision=('Partial chunk: do not score. The next chunk resumes resume.pt.' if partial else
+                  'Score the exported Core ML package on TVBench development. Training completion is not acceptance.'),
     ), replace=True)
     return receipt
 

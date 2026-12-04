@@ -34,17 +34,59 @@ require_relative 'bench666'
 class LocalFocusPair < AGYFocusPair
   # Observation-only settle: after a press, native focus can be briefly unknown during the transition.
   # Retry the read for up to 2 s. This sends no input.
+  # TTR a356aace (2026-11-26): after a Fixture relaunch the snapshot can stay stale for more than 2 s.
+  # The read is repeated for up to SNAP_SECONDS. Each stale read is kept in @snap_mismatches as evidence.
+  SNAP_SECONDS = 10
   def snap
-    tries = 0
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + SNAP_SECONDS
     begin
       super
     rescue NorthstarTrial::MissingFocus, RuntimeError => error
       raise unless error.is_a?(NorthstarTrial::MissingFocus) || error.message == 'SDK identity or freshness mismatch'
-      tries += 1
-      raise if tries > 10
+      row = { 'at' => Time.now.utc.iso8601(3), 'error' => error.message }
+      if error.message.start_with?('SDK identity') && (@snap_mismatches || []).size < 3
+        r = command('sdk', 'snapshot', '--endpoint', @endpoint, '--enrollment', @enroll) rescue {}
+        row.merge!('expectedRunID' => @run, 'runID' => r['runID'], 'fresh' => r['fresh'], 'freshness' => r['freshness'])
+      end
+      (@snap_mismatches ||= []) << row
+      raise if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
       sleep 0.2
       retry
     end
+  end
+
+  # TTR a356aace (2026-11-26): `simulator remote status` is rejected (commandRejected) while the session starts.
+  # TTR's wrapper stops at that rejection and disconnects before the runner is ready. TTR loses that disconnect,
+  # and the session stays in "stopping". Status is a read, so this wrapper repeats it. Connect is sent once.
+  # Disconnect waits until the session leaves "starting". An unclosed session raises; it is not retried.
+  def with_remote_session
+    status = command('status')
+    raise 'app busy' if status['commandActive'] || status['observationActive'] || status['queuedCommandCount'] != 0
+    readiness = command('simulator', 'readiness', '--simulator-udid', @sim)
+    raise 'ownership' unless readiness['can_run'] && readiness['ownership'].all? { |o| o['state'] == 'clear' }
+    @session = remote('connect').fetch('operationID')
+    wait_for(120) { remote_state == 'ready' }
+    yield
+  ensure
+    FileUtils.rm_f(@enroll) if @enroll
+    if @session
+      begin
+        wait_for(120) { (s = remote_state) && s != 'starting' }
+      rescue RuntimeError
+        nil # Still starting after 120 s: send the disconnect anyway, and let the closed check below report it.
+      end
+      remote('disconnect')
+      wait_for(60) { remote_state == 'closed' }
+      @session = nil
+    end
+  end
+
+  # The session state, or nil when TTR rejects the status read (seen only while the session starts).
+  def remote_state
+    remote('status')['state']
+  rescue RuntimeError => e
+    raise unless e.message.start_with?('simulator remote status') && e.message.include?('commandRejected')
+    nil
   end
 
   # TTR's executor counts presses through #press. A hard campaign press ceiling is added here.

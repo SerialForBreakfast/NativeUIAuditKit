@@ -68,6 +68,7 @@ struct NativeModelInstallerTests: Sendable {
 
     @Test func extractedBytesAndLinksAreChecked() throws {
         let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
         let bytes = Data([1, 2, 3])
         let archive = try archive([("model.bin", bytes)])
         let path = root.appendingPathComponent("model.bin")
@@ -76,12 +77,14 @@ struct NativeModelInstallerTests: Sendable {
         try Data([3, 2, 1]).write(to: path)
         #expect(throws: ModelArchive.Failure.self) { try archive.verifyExtracted(at: root) }
         let linkRoot = try self.root()
+        defer { try? FileManager.default.removeItem(at: linkRoot) }
         try FileManager.default.createSymbolicLink(at: linkRoot.appendingPathComponent("model.bin"), withDestinationURL: path)
         #expect(throws: ModelArchive.Failure.self) { try archive.verifyExtracted(at: linkRoot) }
     }
 
     @Test func invalidSourceLeavesFailedAttempt() async throws {
         let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
         let installer = try NativeModelInstaller(root: root)
         let archive = try archive([("bad.mlpackage/Manifest.json", Data("{}".utf8))])
         await #expect(throws: (any Error).self) {
@@ -126,6 +129,7 @@ struct NativeModelInstallerTests: Sendable {
     func nativeSourceCompilesAndChecksBeforePublication() async throws {
         let archive = try residentArchive()
         let destination = try root()
+        defer { try? FileManager.default.removeItem(at: destination) }
         let worker = try compiler()
         let installer = try NativeModelInstaller(root: destination, compiler: worker)
         let manifest = try NativeUIModelAsset.requiredManifest(forTVOS: true)
@@ -252,6 +256,7 @@ struct NativeModelInstallerTests: Sendable {
     func staleSourceFailsParityAndStaysUnpublished() async throws {
         let archive = try residentArchive(stale: true)
         let destination = try root()
+        defer { try? FileManager.default.removeItem(at: destination) }
         let installer = try NativeModelInstaller(root: destination, compiler: compiler())
         await #expect(throws: ParityFailure.self) {
             try await installer.install(archive: archive, sourceName: "model.mlpackage") { url in
@@ -264,6 +269,7 @@ struct NativeModelInstallerTests: Sendable {
 
     @Test func cancelledAttemptDoesNotStart() async throws {
         let destination = try root()
+        defer { try? FileManager.default.removeItem(at: destination) }
         let installer = try NativeModelInstaller(root: destination)
         let archive = try archive([("bad.mlpackage/Manifest.json", Data("{}".utf8))])
         let task = Task {
@@ -277,6 +283,7 @@ struct NativeModelInstallerTests: Sendable {
 
     @Test func lowSpaceAndExistingClaimStopBeforeExtraction() async throws {
         let destination = try root()
+        defer { try? FileManager.default.removeItem(at: destination) }
         let archive = try archive([("bad.mlpackage/Manifest.json", Data("{}".utf8))])
         let installer = try NativeModelInstaller(root: destination, availableBytes: { _ in 0 })
         await #expect(throws: NativeModelInstaller.Failure.self) {
@@ -320,7 +327,9 @@ struct NativeModelInstallerTests: Sendable {
     }
 
     @Test func changedHelperIsRejected() throws {
-        let location = try root().appendingPathComponent("helper")
+        let helperRoot = try root()
+        defer { try? FileManager.default.removeItem(at: helperRoot) }
+        let location = helperRoot.appendingPathComponent("helper")
         try Data([1, 2, 3]).write(to: location)
         #expect(throws: NativeModelCompiler.Failure.self) {
             try NativeModelCompiler(executable: location, expectedDigest: String(repeating: "0", count: 64))

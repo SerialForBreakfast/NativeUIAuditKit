@@ -247,12 +247,21 @@ final class NativeOSFocusTests: XCTestCase {
     @discardableResult
     private func axCapture(_ app: XCUIApplication, bundle: String, screenID: String) throws -> [AXNode] {
         // A presenting sheet or lazy content can still change after settle. Wait (no input) and re-check, at most 5 times.
+        // `AX_ALLOW_UNSETTLED=1` (opt-in, for playback and loading states): after the 5 checks, capture anyway with `settled: false`.
+        // The draft converter then keeps focus `unknown`; a human reviewer decides the focus state.
+        let allowUnsettled = ProcessInfo.processInfo.environment["AX_ALLOW_UNSETTLED"] == "1"
+        var settled = true
         var before = try activeScreenNodes(app, bundle: bundle)
         Thread.sleep(forTimeInterval: 0.3)
         var stable = try activeScreenNodes(app, bundle: bundle)
         var attempts = 1
         while !(before.owner == stable.owner && sameCaptureGeometry(before.nodes, stable.nodes)) {
-            guard attempts < 5 else { attachGeometryDiff(before.nodes, stable.nodes); throw ProbeError.unsettled }
+            guard attempts < 5 else {
+                attachGeometryDiff(before.nodes, stable.nodes)
+                guard allowUnsettled else { throw ProbeError.unsettled }
+                settled = false
+                break
+            }
             attempts += 1
             Thread.sleep(forTimeInterval: 1.0)
             before = try activeScreenNodes(app, bundle: bundle)
@@ -263,8 +272,10 @@ final class NativeOSFocusTests: XCTestCase {
         let screenshot = XCUIScreen.main.screenshot()
         let ended = Date().timeIntervalSince1970
         let after = try activeScreenNodes(app, bundle: bundle)
-        guard stable.owner == after.owner, sameCaptureGeometry(stable.nodes, after.nodes),
-              stable.viewport == after.viewport else { throw ProbeError.unsettled }
+        if !(stable.owner == after.owner && sameCaptureGeometry(stable.nodes, after.nodes) && stable.viewport == after.viewport) {
+            guard allowUnsettled else { throw ProbeError.unsettled }
+            settled = false
+        }
         let pixels = screenshot.pngRepresentation
         guard let cgImage = screenshot.image.cgImage else { throw ProbeError.context }
         let image = XCTAttachment(screenshot: screenshot)
@@ -279,7 +290,7 @@ final class NativeOSFocusTests: XCTestCase {
             pixelDimensions: [cgImage.width, cgImage.height],
             viewportPoints: [after.viewport.minX, after.viewport.minY, after.viewport.width, after.viewport.height],
             captureStartedAt: started, captureEndedAt: ended,
-            settled: true,
+            settled: settled,
             focusState: focusCount == 1 ? "focused" : focusCount == 0 ? "none_observed" : "ambiguous",
             nodes: after.nodes)
         let sidecar = XCTAttachment(data: try JSONEncoder().encode(record), uniformTypeIdentifier: "public.json")

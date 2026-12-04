@@ -150,3 +150,43 @@ Arm C is not submitted. Joe chooses 1 of 2 options:
 1. Add an exact checkpoint resume (`checkpoint-v1`) to T107. Then run each arm C fit as 2 chunks of about 18 h through `research_continuations.py`.
 2. Remove arm C from H2. The plan expects at most 3 points from arm C.
 Revised runner time for the 4 submitted fits: about 57 h (2 × 10.8 h + 2 × 17.7 h).
+
+## Trainer fix and arm C admission, 2026-11-26
+
+Joe (relayed by the main session): "keep iterating onthe training and do parallel work for each model". This session keeps the detector (H1 and H2).
+- Fault: `train_detector604.queue_run` gave its own timer the 43,200 s default, not the recorded 86,400 s limit. Arm B (about 17.7 h) would have stopped at about epoch 68. Arm A is not affected.
+- Fix: the trainer timer uses the recorded job limit minus 300 s ([BP-122](../BestPractices.md)). The 3 unstarted fits pin the old trainer, so their approvals were revoked before start. Successors with the same data, configuration, seeds and limits: `train666-h2a-d2-e100-s372-r2`, `train666-h2b-d2-e100-s371-r2`, `train666-h2b-d2-e100-s372-r2`.
+- Arm C: each seed runs as 3 chained jobs of 1 100-epoch schedule (epochs 1–34, 35–67, 68–100). Each chunk resumes the full checkpoint of the previous chunk: weights, EMA, optimizer, epoch and best-epoch tracking. Only the data order after a boundary differs from 1 uninterrupted fit.
+  No queue or policy change: each chunk is an ordinary T107 job with a declared dependency and 86,400 s and 8 GiB per spec hash (decision 3).
+- Runner time from 2026-11-26 06:30 UTC: about 125 h in total.
+  - A s371: about 7 h left.
+  - A s372-r2: about 11 h.
+  - B, 2 fits: about 35 h.
+  - C, 6 chunks: about 72 h.
+  The runner takes ordinary ready jobs in name order, so the A and B results come first.
+- Poster capture `poster-v1b`: not started. At 06:30 UTC a TTR build (`phone-remote-candidate-12`) ran `xcodebuild test-without-building` and `simctl` screenshots on the capture Simulator. No linked session owns that run.
+
+## Arm P replaces arm C, 2026-11-26
+
+Joe in chat: "Ok i go with your recommendation" (replace queued arm C with the D2p picture-label correction). Record: `reports/work/user-approvals/train666-h2-d2p-20261126.json`.
+- Measured cause ([data gold standard](../../reports/work/TRAIN666/data-gold-standard/README.md)): D2 has no artwork `picture` labels. Fixture rows label cards as `cell` only; generator pictures are icons. The arm A rule "pictures ≥ 25 of 51" could not pass for that reason.
+- Arm C: approvals of the 6 unstarted chunk jobs revoked. No chunk ran.
+- Arm P: arm A recipe on D2p (`reports/work/TRAIN666/membership/d2p-v1`, D2 rows unchanged plus 10,067 Fixture artwork boxes). Jobs `train666-h2p-d2p-e100-s371` and `-s372`, 86,400 s and 8 GiB (decision 3). Paired comparison: arm A of the same seed.
+- Prediction: pictures ≥ 25 of 51 at both seeds, recall ≥ +2 points over arm A, no app more than 3 points below arm A.
+- Order: the runner takes ready jobs by name, so arm P runs after arm B s371-r2 (epoch 48 of 100 at 15:10 PST) and arm B s372-r2. Expected arm P results in about 40 h.
+
+## Code review notes, 2026-11-27 (cloud session; added 2026-11-28 by Maximum-mini-NUIAK from Joe's patch)
+
+Joe gave the cloud-session patch in chat on 2026-11-28 ("Consider this also"). Its plan hunk did not apply, because this file changed after 2026-11-27. These are its notes. No fit or score changed.
+- **Arm B adds mosaic only.** In `train_detector604.AUGMENTATION`, arm A (`none`) and D1 already use the Ultralytics HSV, scale and translate defaults. No random crop is added.
+  Arm B differs from arm A by mosaic and shuffled square batches (`rect=False`). Read the A–B difference as that change.
+- **The best epoch is chosen on D1-only calibration rows.** D2 and D2p keep the 435 calibration rows of D1. All poster and real frames are `train`.
+  Ultralytics picks `best.pt` by mAP50-95 on those rows, not by recall at IoU 0.5 on media cards. Arm P scoring also scores `last.pt` as a diagnostic.
+- **Check the D1 Core ML source.** `run_training` exports Core ML from `best.pt`, also for the D1 `selection: last`. Compare the D1 Core ML source hash with `bestPt` and `lastPt` in the D1 `train-receipt.json`.
+  - Checked 2026-11-28, corrected 2026-11-29 (my first version was wrong; the nightly review of 2026-11-29 found it):
+  - H2 arms A, B and P: the queue configs set `selection: best`; `fit.json` records `best` and `final.pt` is `best.pt`.
+  - D1 s371-r2 and s372-r2: `fit.json` has no `selection` field and `final.pt` is `last.pt`.
+  - `train_detector604.py` line 238 exports Core ML from `best.pt` for all fits. The 31-layout scores use `coreml/best.mlpackage` (`h1-scoring-31layouts/provenance.json`).
+  - Result: every scored fit (Standard aside) is its `best.pt` epoch, so the arm comparisons are consistent. Only the D1 `final.pt` differs from the scored epoch.
+- Arm C was replaced by arm P on 2026-11-26. The note on resume for arm C is no longer needed.
+- Strategy reports from the same session: `reports/UI detector training strategies.md` and `reports/UI detector strategy deep dives.md`. They are proposals only. They add no hypothesis and no admission.

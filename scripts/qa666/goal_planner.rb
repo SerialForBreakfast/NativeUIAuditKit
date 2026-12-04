@@ -124,7 +124,7 @@ end
 class LocalTurnRun
   def plan_episode(task, arm, prompt, slot:)
     @task, @arm = task, arm; @case_dir = File.join(@out, slot); Dir.mkdir(@case_dir)
-    @public_focus_goal = nil; @plan_terminal = nil
+    @public_focus_goal = nil; @plan_terminal = nil; @snap_mismatches = []
     @node_ids = {}; @sample_index = 0; @inputs = []; @observations = []; @decision = nil; @issue = nil
     args, initial = @bench ? Bench666.case_for(@bench, task) : B::CASES.fetch(task); restart(args, initial); @edges = {}; @dead = Hash.new { |h, k| h[k] = [] }; @no_move_presses = 0
     survey(initial) unless arm == 'image960'
@@ -173,7 +173,7 @@ class LocalTurnRun
       @decision = 'abstain'; @issue = nil
       @observations << sample
     end
-    save(@case_dir + '/failure.json', { 'task' => task, 'arm' => arm, 'issue' => @issue }) if @issue
+    save(@case_dir + '/failure.json', { 'task' => task, 'arm' => arm, 'issue' => @issue, 'backtrace' => error.backtrace.first(8), 'snapMismatches' => (@snap_mismatches || []).last(20) }) if @issue
     raise if @provider.unknown || @issue.to_s.match?(/uncertain|campaign ceiling|deadline|sequence|provider ceiling/i) || @inputs.any? { |i| i['state'] == 'pending' }
   ensure
     save(@case_dir + '/plans.json', @plan_log || [])

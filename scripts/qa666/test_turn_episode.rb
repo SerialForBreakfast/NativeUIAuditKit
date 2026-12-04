@@ -118,3 +118,48 @@ class TurnEpisodeTest < Minitest::Test
     refute_includes text, 'home'
   end
 end
+
+# TTR a356aace rejects `remote status` while a session starts. The wrapper repeats the status read,
+# sends connect and disconnect once each, and does not disconnect while the session is starting.
+class RemoteSessionTest < Minitest::Test
+  def session_run(states)
+    t = LocalTurnRun.allocate
+    sent = []
+    t.instance_variable_set(:@sim, 'SIM')
+    t.define_singleton_method(:sleep) { |_| nil }
+    t.define_singleton_method(:command) do |*args|
+      args == ['status'] ? { 'queuedCommandCount' => 0 } : { 'can_run' => true, 'ownership' => [{ 'state' => 'clear' }] }
+    end
+    t.define_singleton_method(:remote) do |action, *_|
+      sent << action
+      next { 'operationID' => 'OP' } unless action == 'status'
+      s = states.shift or raise 'no more states'
+      raise "simulator remote status: {\"code\"=>\"commandRejected\"}" if s == :rejected
+      { 'state' => s }
+    end
+    [t, sent]
+  end
+
+  def test_rejected_status_while_starting_is_repeated
+    t, sent = session_run([:rejected, 'starting', 'ready', 'ready', 'stopping', 'closed'])
+    ran = false
+    t.with_remote_session { ran = true }
+    assert ran
+    assert_equal 1, sent.count('connect')
+    assert_equal 1, sent.count('disconnect')
+    assert_nil t.instance_variable_get(:@session)
+  end
+
+  def test_episode_error_is_kept_and_session_closed
+    t, sent = session_run([:rejected, 'starting', 'starting', 'ready', 'ready', 'closed'])
+    e = assert_raises(RuntimeError) { t.with_remote_session { raise 'episode failed' } }
+    assert_equal 'episode failed', e.message
+    assert_equal %w[connect status status status status status disconnect status], sent
+  end
+
+  def test_other_status_errors_still_raise
+    t, = session_run([])
+    t.define_singleton_method(:remote) { |*_| raise 'simulator remote status: {"code"=>"serviceUnavailable"}' }
+    assert_raises(RuntimeError) { t.remote_state }
+  end
+end

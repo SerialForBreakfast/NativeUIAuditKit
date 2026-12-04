@@ -161,10 +161,11 @@ def validate_training(spec):
 
 def check_execution_epochs(spec):
     epochs = spec['training']['epochs']
-    if spec.get('template', {}).get('id') != 'T107':
+    if spec.get('template', {}).get('id') not in ('T107','T108'):
         require(epochs <= 30, 'execution_epoch_limit')
         return
-    require(spec['adapter']['steps'] == ['train_detector604.queue_run'], 'execution_epoch_adapter')
+    expected = 'yolox_queue667.queue_run' if spec.get('template', {}).get('id') == 'T108' else 'train_detector604.queue_run'
+    require(spec['adapter']['steps'] == [expected], 'execution_epoch_adapter')
     ref = check_pin(spec['template']['inputs']['configuration'])
     path = local_path(ROOT, ref['path'])
     require(ref in spec['inputs'] and digest(path) == ref['sha256'], 'execution_epoch_config_pin')
