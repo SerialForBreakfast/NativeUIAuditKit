@@ -212,6 +212,11 @@ def restore_checkpoint(path, expected_sha256, identity, model, ema, optimizer, *
 # 1.9 s per update. Samples are seeded per (seed, epoch, index) and the order comes from the per-epoch generator, so
 # worker processes do not change the batches (test_loader_workers_give_identical_batches).
 LOADER_WORKERS = 6
+# LICENSE667 2026-12-03: s371-mps-r2 stopped making progress after epoch 71 (no batch for about 13 h; 11 leaked
+# semaphores at shutdown), so a hung loader worker can stall a fit. A batch that takes longer than LOADER_TIMEOUT
+# raises; fit_prepared then restores the last epoch boundary (exact resume, qualified) and repeats the epoch.
+LOADER_TIMEOUT = 600
+LOADER_RETRIES = 3
 
 
 def epoch_loader(dataset, configuration, epoch, workers=LOADER_WORKERS):
@@ -221,7 +226,14 @@ def epoch_loader(dataset, configuration, epoch, workers=LOADER_WORKERS):
     generator=torch.Generator().manual_seed(configuration.seed+epoch)
     return DataLoader(dataset,batch_size=configuration.batch_size,shuffle=True,num_workers=workers,
                       collate_fn=collate,generator=generator,drop_last=False,
-                      persistent_workers=False,prefetch_factor=4 if workers else None)
+                      persistent_workers=False,prefetch_factor=4 if workers else None,
+                      timeout=LOADER_TIMEOUT if workers else 0)
+
+
+def loader_failure(error):
+    """True for a stalled or dead loader worker, the only failures that fit_prepared repeats."""
+    text = str(error)
+    return isinstance(error, RuntimeError) and ('DataLoader timed out' in text or 'exited unexpectedly' in text)
 
 
 def fit_prepared(prepared, weights, configuration, max_seconds, *, device="cpu", resume=None, resume_sha256=None):
@@ -260,23 +272,36 @@ def fit_prepared(prepared, weights, configuration, max_seconds, *, device="cpu",
         start_epoch, step = restore_checkpoint(resume, resume_sha256, identity, model, ema, optimizer,
                                                device=device, iterations=iterations, epochs=configuration.epochs)
     elif (prepared/'last.pth').exists():raise ValueError('existing run requires explicit pinned resume')
-    started=time.monotonic()
-    for epoch in range(start_epoch,configuration.epochs):
+    else:save_checkpoint(prepared/'last.pth',checkpoint_payload(model,ema,optimizer,0,0,identity))
+    started=time.monotonic();retries=0;epoch=start_epoch
+    while epoch<configuration.epochs:
         dataset.set_epoch(epoch)
         loader=epoch_loader(dataset,configuration,epoch)
         if epoch>=configuration.epochs-configuration.close_mosaic:model.head.use_l1=True
         losses=[]
-        for images,targets in loader:
-            if time.monotonic()-started>=max_seconds:
-                raise TimeoutError('approved time exhausted; retain last complete epoch checkpoint')
-            loss = optimizer_step(model, ema, optimizer, scheduler, images, targets, step, device)
-            step += 1; losses.append(loss)
+        try:
+            for images,targets in loader:
+                if time.monotonic()-started>=max_seconds:
+                    raise TimeoutError('approved time exhausted; retain last complete epoch checkpoint')
+                loss = optimizer_step(model, ema, optimizer, scheduler, images, targets, step, device)
+                step += 1; losses.append(loss)
+        except RuntimeError as error:
+            if not loader_failure(error) or retries>=LOADER_RETRIES:raise
+            retries+=1;del loader
+            with (prepared/'loader-retries.jsonl').open('a') as log:
+                log.write(json.dumps({'epoch':epoch+1,'retry':retries,'error':str(error)[:300],
+                                      'elapsedSeconds':time.monotonic()-started})+'\n')
+            restored,step=restore_checkpoint(prepared/'last.pth',digest(prepared/'last.pth'),identity,model,ema,optimizer,
+                                             device=device,iterations=iterations,epochs=configuration.epochs)
+            if restored!=epoch:raise ValueError('loader retry boundary mismatch')
+            continue
         payload=checkpoint_payload(model,ema,optimizer,epoch+1,step,identity)
         save_checkpoint(prepared/'last.pth',payload)
         if (epoch+1)%10==0:save_checkpoint(prepared/f'epoch-{epoch+1:03}.pth',payload)
         with (prepared/'epochs.jsonl').open('a') as log:
             log.write(json.dumps({'epoch':epoch+1,'step':step,'trainingLoss':sum(losses)/len(losses),
                                   'elapsedSeconds':time.monotonic()-started,'provisional':True})+'\n')
+        epoch+=1
     save_checkpoint(prepared/'final-ema.pth',{'model':ema.ema.state_dict(),'names':list(CLASSES),
                                             'identity':identity,'epoch':configuration.epochs})
     return {'completedEpochs':configuration.epochs,'step':step,'identity':identity,'provisional':True}

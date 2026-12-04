@@ -167,3 +167,10 @@ The corrected ten-role export measures 6.233 ms versus Standard 2.266 ms (2.75x)
 - Change: `train_yolox667.epoch_loader` with 6 worker processes. Test: 0 and 2 workers give identical batches (mosaic and non-mosaic epochs). Loader: mosaic batch 1.08 → 0.19 s. Requalified CPU and MPS (`qualified-cpu-mps-loader`, trainer 2b6a0857…), same losses as before. [Measurements](../../reports/work/LICENSE667/loader-fix/measure.json).
 - Successors `train666-h2x-yoloxnano-d2-e100-s371-mps-r2` and `-s372-mps-r2` submitted, approved, limits recorded (86,400 s, 8 GiB). `-s371-mps-r2` started 18:32 PST.
 - Epoch 1 took 800 s (the cancelled run: 1,378 s), with the same training loss 5.955896909676451, so the batches are the same in production. Estimate: about 14–21 h per fit, inside the 86,400 s limit. If epochs stay near 800 s, the margin is about 3 h.
+
+### Seed 372 result and seed 371 rerun — December 3
+
+- Joe in chat: "You are approved to finishi this ..." Record `reports/work/user-approvals/license667-h2x-finish-20261203.json`.
+- `-s372-mps-r2` complete (13.7 h). Against arm B s372 on the 31 layouts (provisional): recall 0.642 against 0.671 (−2.9, inside the rule), precision 0.595 against 0.675 (−0.080, outside), role accuracy 0.854 against 0.824 (inside), media cells 60 / 68 (best of all models), S0n 38 / 13 against 44 / 9. Latency still 2.75× (untrained timing).
+- `-s371-mps-r2` made no progress after epoch 71 and timed out. Fix: 600 s loader timeout and epoch retry from the last epoch checkpoint (at most 3), test for the stalled-worker error, requalified (`qualified-cpu-mps-hangfix`). Successor `-s371-mps-r3` started 19:45 PST.
+- Outcome waits for seed 371. Comparison and licence report: [comparison-and-licensing.md](../../reports/work/LICENSE667/comparison-and-licensing.md).

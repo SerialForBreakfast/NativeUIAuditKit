@@ -3,6 +3,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from train_yolox667 import Configuration,PreparedDataset,centered,collate,check_resume_identity,prepare
+class _SlowDataset:
+ """A dataset whose worker stalls (module level, so spawned workers can import it)."""
+ def __len__(self):return 1
+ def __getitem__(self,index):
+  import time;time.sleep(30);return 0
 class PreparationTests(unittest.TestCase):
  def test_letterbox_rounding_and_channel_order(self):
   im=Image.new('RGB',(101,50),(250,20,10));b=np.array([[0,0,0,101,50]],dtype=np.float32)
@@ -67,6 +72,16 @@ class PreparationTests(unittest.TestCase):
     self.assertEqual(len(a),len(b))
     for (x,y),(u,v) in zip(a,b):
      self.assertTrue(torch.equal(x,u));self.assertTrue(torch.equal(y,v))
+ def test_stalled_loader_worker_is_classified_for_epoch_retry(self):
+  # LICENSE667 2026-12-03: a stalled worker must raise (not hang), with an error that fit_prepared repeats.
+  import torch
+  from torch.utils.data import DataLoader
+  from train_yolox667 import loader_failure
+  loader=DataLoader(_SlowDataset(),batch_size=1,num_workers=1,timeout=1)
+  with self.assertRaises(RuntimeError) as caught:next(iter(loader))
+  self.assertTrue(loader_failure(caught.exception))
+  self.assertFalse(loader_failure(RuntimeError('MPS backend out of memory')))
+  self.assertFalse(loader_failure(ValueError('DataLoader timed out')))
  def test_mps_masked_select_loss_equals_upstream_on_cpu(self):
   # LICENSE667 2026-12-01: the MPS-only get_losses rewrite must give exactly the upstream losses and gradients.
   import copy, sys, torch
