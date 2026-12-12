@@ -26,6 +26,8 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+from authored_synthetic_guard import is_never_trainable
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_IN = PROJECT_ROOT / "dataset" / "tvos_captures"
 DEFAULT_OUT = PROJECT_ROOT / "NativeUITrainer" / "yolo_dataset_tvos"
@@ -88,6 +90,7 @@ def main() -> int:
     print(f"Found {len(json_files)} sidecar JSON files in {input_dir}")
 
     exported_count = 0
+    refused_synthetic = 0
     for i, jf in enumerate(json_files):
         png_path = jf.with_suffix(".png")
         if not png_path.exists():
@@ -96,6 +99,9 @@ def main() -> int:
         try:
             data = json.loads(jf.read_text())
         except Exception:
+            continue
+        if is_never_trainable(data):
+            refused_synthetic += 1
             continue
 
         # Check if file was already inside a split directory
@@ -147,6 +153,8 @@ def main() -> int:
     (out_dir / "dataset.yaml").write_text("\n".join(yaml_lines) + "\n")
 
     print(f"Successfully exported {exported_count} images to YOLO dataset at {out_dir}")
+    if refused_synthetic:
+        print(f"Refused {refused_synthetic} authored synthetic annotations (never trainable).")
     print(f"dataset.yaml written with {len(names)} classes.")
     return 0
 

@@ -1,0 +1,92 @@
+{
+  "contract": "synth-hcf-cue-v1",
+  "generatorVersion": "synth-hcf-generator-1.1.0",
+  "frameId": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a",
+  "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
+  "variant": "hcf_focus_a",
+  "splitGroup": "synth-hcf/poster_shelf/seed0",
+  "layout": {
+    "family": "poster_shelf",
+    "position": "leading",
+    "controlScale": 1.0,
+    "theme": "dark",
+    "seed": 0
+  },
+  "image": {
+    "fileName": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a.png",
+    "sha256": "92c939c439ff2232b3c6de50fd6264ad176bc63b553bdbec360251d94d8b9140",
+    "pixelWidth": 1920,
+    "pixelHeight": 1080,
+    "captureScale": 1,
+    "colorSpace": "sRGB",
+    "bitDepth": 8,
+    "alpha": false
+  },
+  "annotation": {
+    "fileName": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a.json",
+    "sha256": "17b70666fb0d7872987783c018a3ce589d031a97ddba1c37d77016e040b0e650",
+    "schemaVersion": "1.3"
+  },
+  "profile": {
+    "focusStyle": "high_contrast",
+    "source": "authored",
+    "verified": false,
+    "profileEvidenceSHA256": null
+  },
+  "focus": {
+    "state": "focused",
+    "elementId": "card00",
+    "role": "A",
+    "cue": {
+      "style": "moat",
+      "protocolCategory": "ring",
+      "bodyPixels": {
+        "x": 80,
+        "y": 400,
+        "width": 380,
+        "height": 214
+      },
+      "visibleBodyPixels": {
+        "x": 80,
+        "y": 400,
+        "width": 380,
+        "height": 214
+      },
+      "cueOuterPixels": {
+        "x": 65,
+        "y": 385,
+        "width": 410,
+        "height": 244
+      },
+      "visibleCueOuterPixels": {
+        "x": 65,
+        "y": 385,
+        "width": 410,
+        "height": 244
+      },
+      "strokePx": 4,
+      "moatPx": 11,
+      "gapPx": 0
+    },
+    "encodedShortSide": 71.333
+  },
+  "distractor": null,
+  "eligibility": {
+    "training": false,
+    "evaluation": false,
+    "reason": "Authored synthetic focus cues. HCF337 section 3 does not accept drawn rings as truth; admission is a separate NUIAK decision."
+  },
+  "provenance": {
+    "labelSource": "render-time",
+    "rendering": "authored-procedural",
+    "artwork": "procedural gradients and shapes",
+    "text": "Pillow default font",
+    "environment": {
+      "python": "3.13.18",
+      "pillow": "13.0.0",
+      "numpy": "2.5.3",
+      "zlib": "1.3",
+      "freetype2": "2.14.3"
+    }
+  }
+}

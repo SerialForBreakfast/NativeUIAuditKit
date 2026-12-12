@@ -1,0 +1,475 @@
+{
+  "schemaVersion": "1.3",
+  "imageSHA256": "5c4575184ed4d9211c000a81368e611b929bb03669063163f07d0b7cc8c729a7",
+  "image": {
+    "fileName": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.png",
+    "pixelWidth": 1920,
+    "pixelHeight": 1080,
+    "scale": 1,
+    "platform": "tvOS",
+    "osVersion": "26.0",
+    "deviceName": "SynthHCF Authored Renderer",
+    "interfaceIdiom": "tv",
+    "orientation": "landscape",
+    "colorScheme": "dark",
+    "dynamicTypeSize": "large",
+    "locale": "en_US",
+    "layoutDirection": "ltr",
+    "safeAreaInsets": {
+      "top": 60.0,
+      "left": 80.0,
+      "bottom": 60.0,
+      "right": 80.0
+    },
+    "reduceTransparency": false,
+    "increaseContrast": true,
+    "boldText": false,
+    "buttonShapes": false,
+    "onOffLabels": false,
+    "smartInvert": false
+  },
+  "generatorProfile": {
+    "templateFamily": "synth-hcf.settings_list",
+    "seed": 0,
+    "generatorVersion": "synth-hcf-generator-1.1.0",
+    "isolationTemplate": false,
+    "lowDensity": false,
+    "simulatorState": {
+      "time": "09:41",
+      "batteryLevel": 100,
+      "batteryState": "charging",
+      "cellularBars": 0,
+      "wifiBars": 3,
+      "operatorName": ""
+    }
+  },
+  "elements": [
+    {
+      "id": "icon",
+      "elementType": "imageView",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 160,
+        "y": 300,
+        "width": 520,
+        "height": 520
+      },
+      "boundsPoints": {
+        "x": 160.0,
+        "y": 300.0,
+        "width": 520.0,
+        "height": 520.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.083333,
+        "y": 0.240741,
+        "width": 0.270833,
+        "height": 0.481481
+      },
+      "visibleText": null,
+      "accessibilityLabel": null,
+      "accessibilityHint": null,
+      "traits": [],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row00",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 180,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 180.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.753704,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "General",
+      "accessibilityLabel": "General",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": true
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row01",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 278,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 278.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.662963,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Accounts",
+      "accessibilityLabel": "Accounts",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row02",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 376,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 376.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.572222,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Video and Audio",
+      "accessibilityLabel": "Video and Audio",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row03",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 474,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 474.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.481481,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Screen Saver",
+      "accessibilityLabel": "Screen Saver",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row04",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 572,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 572.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.390741,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "AirPlay and HomeKit",
+      "accessibilityLabel": "AirPlay and HomeKit",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row05",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 670,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 670.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.3,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Remotes and Devices",
+      "accessibilityLabel": "Remotes and Devices",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row06",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 768,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 768.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.209259,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Apps",
+      "accessibilityLabel": "Apps",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row07",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 866,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 866.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.118519,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Accessibility",
+      "accessibilityLabel": "Accessibility",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row08",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 964,
+        "width": 980,
+        "height": 86
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 964.0,
+        "width": 980.0,
+        "height": 86.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.027778,
+        "width": 0.510417,
+        "height": 0.07963
+      },
+      "visibleText": "Network",
+      "accessibilityLabel": "Network",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": false,
+      "occlusionType": null,
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    },
+    {
+      "id": "row09",
+      "elementType": "listRow",
+      "framework": "tvOS-UIKit",
+      "boundsPixels": {
+        "x": 860,
+        "y": 1062,
+        "width": 980,
+        "height": 18
+      },
+      "boundsPoints": {
+        "x": 860.0,
+        "y": 1062.0,
+        "width": 980.0,
+        "height": 18.0
+      },
+      "boundsVisionNormalized": {
+        "x": 0.447917,
+        "y": 0.0,
+        "width": 0.510417,
+        "height": 0.016667
+      },
+      "visibleText": "Privacy and Security",
+      "accessibilityLabel": "Privacy and Security",
+      "accessibilityHint": null,
+      "traits": [
+        "button"
+      ],
+      "state": {
+        "isEnabled": true,
+        "isSelected": false,
+        "isFocused": false
+      },
+      "occluded": true,
+      "occlusionType": "imageBoundary",
+      "excluded": false,
+      "exclusionReason": null,
+      "knownIssues": []
+    }
+  ],
+  "taxonomyVersion": "1.1"
+}
