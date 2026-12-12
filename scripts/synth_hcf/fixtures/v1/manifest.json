@@ -1,0 +1,165 @@
+{
+  "contract": "synth-hcf-run-v1",
+  "generatorVersion": "synth-hcf-generator-1.0.0",
+  "preset": "fixture",
+  "config": {
+    "families": [
+      "poster_shelf",
+      "settings_list"
+    ],
+    "positions": [
+      "leading"
+    ],
+    "seeds": [
+      0
+    ],
+    "themes": [
+      "dark"
+    ],
+    "resolution": 1080,
+    "control_scales": [
+      1.0
+    ],
+    "encoded_short_sides": [],
+    "variants": [
+      "hcf_focus_a",
+      "std_focus_a",
+      "hcf_no_focus"
+    ],
+    "supersample": 2
+  },
+  "environment": {
+    "python": "3.13.18",
+    "pillow": "13.0.0",
+    "numpy": "2.5.3",
+    "zlib": "1.3",
+    "freetype2": "2.14.3"
+  },
+  "eligibility": {
+    "training": false,
+    "evaluation": false
+  },
+  "counts": {
+    "scenes": 2,
+    "frames": 6,
+    "pairs": {
+      "profile_counterpart": 2,
+      "focus_transition": 0,
+      "matched_negative": 2,
+      "distractor_negative": 0
+    },
+    "splitGroups": 2
+  },
+  "frames": [
+    {
+      "frameId": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a",
+      "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
+      "variant": "hcf_focus_a",
+      "splitGroup": "synth-hcf/poster_shelf/seed0",
+      "image": "images/poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a.png",
+      "imageSHA256": "92c939c439ff2232b3c6de50fd6264ad176bc63b553bdbec360251d94d8b9140",
+      "annotation": "annotations/poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a.json",
+      "annotationSHA256": "a0b2f490228c3e5123f0c5c91678d41d7f1639c8a17dc44e46cbb07c47d24c3d",
+      "cue": "cues/poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a.cue.json",
+      "cueSHA256": "1511f4b73052b4c30f4ac78616ae4015cc921fa7d2c52d01d52cc47d3fce4a28"
+    },
+    {
+      "frameId": "poster_shelf.leading.s1.dark.1080p.seed0.std_focus_a",
+      "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
+      "variant": "std_focus_a",
+      "splitGroup": "synth-hcf/poster_shelf/seed0",
+      "image": "images/poster_shelf.leading.s1.dark.1080p.seed0.std_focus_a.png",
+      "imageSHA256": "6d90f868cb002e7ae83483106439311b3a76ecf9fe1d1540566e3b5e7cf8442a",
+      "annotation": "annotations/poster_shelf.leading.s1.dark.1080p.seed0.std_focus_a.json",
+      "annotationSHA256": "eae7454ec1da4414606ed8e739278c04e5161c2729e612901634b3fccee97092",
+      "cue": "cues/poster_shelf.leading.s1.dark.1080p.seed0.std_focus_a.cue.json",
+      "cueSHA256": "4479ee78f853ff5359685b3cd4a59b3da6e4689a622f69aa35587598190adb29"
+    },
+    {
+      "frameId": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_no_focus",
+      "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
+      "variant": "hcf_no_focus",
+      "splitGroup": "synth-hcf/poster_shelf/seed0",
+      "image": "images/poster_shelf.leading.s1.dark.1080p.seed0.hcf_no_focus.png",
+      "imageSHA256": "1f7baf8cfa399140c38c08da1bbf2965489850dce0eb2f71a5d9d058cc5a2883",
+      "annotation": "annotations/poster_shelf.leading.s1.dark.1080p.seed0.hcf_no_focus.json",
+      "annotationSHA256": "eec1149fc9abc2cdcc9abc96d4f56c2274c4cceb45634bcc5e7f9a1b3a6897ce",
+      "cue": "cues/poster_shelf.leading.s1.dark.1080p.seed0.hcf_no_focus.cue.json",
+      "cueSHA256": "1c5f5926ea9eadc2899c7f5b39c67194e0329b3e0f6e4ed5aa2d3538823e668d"
+    },
+    {
+      "frameId": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a",
+      "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
+      "variant": "hcf_focus_a",
+      "splitGroup": "synth-hcf/settings_list/seed0",
+      "image": "images/settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.png",
+      "imageSHA256": "5c4575184ed4d9211c000a81368e611b929bb03669063163f07d0b7cc8c729a7",
+      "annotation": "annotations/settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.json",
+      "annotationSHA256": "44a956d1fdc0d95c931b1931057eb5889384e02ffb418b690922d4aa461775a3",
+      "cue": "cues/settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.cue.json",
+      "cueSHA256": "deb517ba1d81bbe80acd6c61e9368aef93539d3eb48e45e522239b39d666c210"
+    },
+    {
+      "frameId": "settings_list.leading.s1.dark.1080p.seed0.std_focus_a",
+      "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
+      "variant": "std_focus_a",
+      "splitGroup": "synth-hcf/settings_list/seed0",
+      "image": "images/settings_list.leading.s1.dark.1080p.seed0.std_focus_a.png",
+      "imageSHA256": "86d77fb093fcfa3666dc53dadb99c2dceec8b78b22809f3ea167ecb50d0fe9bc",
+      "annotation": "annotations/settings_list.leading.s1.dark.1080p.seed0.std_focus_a.json",
+      "annotationSHA256": "2c0e5bed9a977c77416da0e42e58ff78913f8b112fd3a057e5ead01cd746b242",
+      "cue": "cues/settings_list.leading.s1.dark.1080p.seed0.std_focus_a.cue.json",
+      "cueSHA256": "87c57b109d92c7cff1b74b95bbbe4161a3d6f9f9325f6a179e3bc693b29cd129"
+    },
+    {
+      "frameId": "settings_list.leading.s1.dark.1080p.seed0.hcf_no_focus",
+      "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
+      "variant": "hcf_no_focus",
+      "splitGroup": "synth-hcf/settings_list/seed0",
+      "image": "images/settings_list.leading.s1.dark.1080p.seed0.hcf_no_focus.png",
+      "imageSHA256": "99f375576d9ec1737d0400ab354ca09f32c25849445e182cc5315e6119957761",
+      "annotation": "annotations/settings_list.leading.s1.dark.1080p.seed0.hcf_no_focus.json",
+      "annotationSHA256": "326965b38a549a7087c74fd9e9379d3871e0c8f928f1987e35bfb34e4419c0ef",
+      "cue": "cues/settings_list.leading.s1.dark.1080p.seed0.hcf_no_focus.cue.json",
+      "cueSHA256": "66d20bafdd94007e98ba148a48e87b6e5c951e759d9ffdfb70f2d8724c59d5f2"
+    }
+  ],
+  "pairs": [
+    {
+      "kind": "profile_counterpart",
+      "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
+      "splitGroup": "synth-hcf/poster_shelf/seed0",
+      "first": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a",
+      "second": "poster_shelf.leading.s1.dark.1080p.seed0.std_focus_a",
+      "subjectRole": "A",
+      "subjectElementId": "card00"
+    },
+    {
+      "kind": "matched_negative",
+      "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
+      "splitGroup": "synth-hcf/poster_shelf/seed0",
+      "first": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a",
+      "second": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_no_focus",
+      "subjectRole": "A",
+      "subjectElementId": "card00"
+    },
+    {
+      "kind": "profile_counterpart",
+      "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
+      "splitGroup": "synth-hcf/settings_list/seed0",
+      "first": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a",
+      "second": "settings_list.leading.s1.dark.1080p.seed0.std_focus_a",
+      "subjectRole": "A",
+      "subjectElementId": "row00"
+    },
+    {
+      "kind": "matched_negative",
+      "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
+      "splitGroup": "synth-hcf/settings_list/seed0",
+      "first": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a",
+      "second": "settings_list.leading.s1.dark.1080p.seed0.hcf_no_focus",
+      "subjectRole": "A",
+      "subjectElementId": "row00"
+    }
+  ]
+}

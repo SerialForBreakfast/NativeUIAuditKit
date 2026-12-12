@@ -1,0 +1,92 @@
+{
+  "contract": "synth-hcf-cue-v1",
+  "generatorVersion": "synth-hcf-generator-1.0.0",
+  "frameId": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a",
+  "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
+  "variant": "hcf_focus_a",
+  "splitGroup": "synth-hcf/settings_list/seed0",
+  "layout": {
+    "family": "settings_list",
+    "position": "leading",
+    "controlScale": 1.0,
+    "theme": "dark",
+    "seed": 0
+  },
+  "image": {
+    "fileName": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.png",
+    "sha256": "5c4575184ed4d9211c000a81368e611b929bb03669063163f07d0b7cc8c729a7",
+    "pixelWidth": 1920,
+    "pixelHeight": 1080,
+    "captureScale": 1,
+    "colorSpace": "sRGB",
+    "bitDepth": 8,
+    "alpha": false
+  },
+  "annotation": {
+    "fileName": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.json",
+    "sha256": "44a956d1fdc0d95c931b1931057eb5889384e02ffb418b690922d4aa461775a3",
+    "schemaVersion": "1.3"
+  },
+  "profile": {
+    "focusStyle": "high_contrast",
+    "source": "authored",
+    "verified": false,
+    "profileEvidenceSHA256": null
+  },
+  "focus": {
+    "state": "focused",
+    "elementId": "row00",
+    "role": "A",
+    "cue": {
+      "style": "filled_row",
+      "protocolCategory": "filled_row",
+      "bodyPixels": {
+        "x": 860,
+        "y": 180,
+        "width": 980,
+        "height": 86
+      },
+      "visibleBodyPixels": {
+        "x": 860,
+        "y": 180,
+        "width": 980,
+        "height": 86
+      },
+      "cueOuterPixels": {
+        "x": 860,
+        "y": 180,
+        "width": 980,
+        "height": 86
+      },
+      "visibleCueOuterPixels": {
+        "x": 860,
+        "y": 180,
+        "width": 980,
+        "height": 86
+      },
+      "strokePx": 0,
+      "moatPx": 0,
+      "gapPx": 0
+    },
+    "encodedShortSide": 28.667
+  },
+  "distractor": null,
+  "eligibility": {
+    "training": false,
+    "evaluation": false,
+    "reason": "Authored synthetic focus cues. HCF337 section 3 does not accept drawn rings as truth; admission is a separate NUIAK decision."
+  },
+  "provenance": {
+    "labelSource": "render-time",
+    "rendering": "authored-procedural",
+    "artwork": "procedural gradients and shapes",
+    "text": "Pillow default font",
+    "environment": {
+      "python": "3.13.18",
+      "pillow": "13.0.0",
+      "numpy": "2.5.3",
+      "zlib": "1.3",
+      "freetype2": "2.14.3"
+    }
+  }
+}
