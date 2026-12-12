@@ -17,6 +17,13 @@ Use it to develop and stress templates, proposers and scorers, and to check pipe
 plumbing before real TTR captures exist. Admission of any synthetic frame is a separate
 NUIAK decision.
 
+Schema v1.3 forbids extra fields, so the annotation file cannot carry that flag itself.
+Instead `generatorProfile.templateFamily` always starts with the reserved prefix
+`synth-hcf.` and `generatorVersion` with `synth-hcf-generator-`.
+`scripts/authored_synthetic_guard.py` recognises both, and `export_tvos_coco.py`,
+`export_coco.py` and `augment_createml_export.py` refuse such annotations. A new
+training exporter or crop builder must call `is_never_trainable` too.
+
 In TTR, `SYNTH-HCF-01` to `SYNTH-HCF-06` are pipeline stages (contract, native
 qualification, capture, collection, handoff, experiment). This generator stands in for
 capture and collection only, with the same pair structure as the TTR pilot (transitions
@@ -35,6 +42,11 @@ by seed by profile). It does not perform native qualification.
 `<family>.<position>.s<scale>.<theme>.<height>p.seed<seed>`. Write runs under
 `dataset/synth-hcf/<name>` (ignored by git). Only `scripts/synth_hcf/fixtures/v1`
 is committed.
+
+PNGs and annotations sit in separate folders on purpose: exporters that pair `x.json`
+with a sibling `x.png` then never find these frames. A consumer resolves each frame's
+files through the manifest rows (`image`, `annotation`, `cue`, all relative to the run
+directory), not by looking next to the annotation.
 
 The manifest (`synth-hcf-run-v1`) records the generator version, preset, full
 config, environment (Python, Pillow, NumPy, zlib, FreeType), counts, one row per frame
@@ -67,8 +79,10 @@ forbids additional properties.
 | `focus.cue.protocolCategory` | `ring`, `filled_row` or `standard` |
 | `focus.cue.bodyPixels` | Unclipped body rect; `visibleBodyPixels` equals the annotated bounds |
 | `focus.cue.cueOuterPixels` | Outer edge of everything the cue draws, ring and moat included |
-| `focus.cue.strokePx`, `moatPx`, `gapPx` | Ring stroke, dark moat width, gap between moat and body |
-| `focus.encodedShortSide` | Body short side after letterboxing to 640 by 640 |
+| `focus.cue.strokePx` | White ring stroke |
+| `focus.cue.moatPx` | Dark moat width (`moat` style; the moat touches the body) |
+| `focus.cue.gapPx` | Gap between the white ring and the body (`ring` style) |
+| `focus.encodedShortSide` | Focused body short side after letterboxing to 640 by 640 |
 | `distractor` | Unfocused element styled to look focus-like, or null |
 | `splitGroup` | `synth-hcf/<family>/seed<seed>`; all frames of a scene share it |
 
@@ -88,6 +102,15 @@ Rects are top-left pixel origin; `visionNormalized` copies use bottom-left origi
 The `moat` stroke and outer inset follow the HCF670 proposer test (stroke
 `max(4, round(8h/2160))`, outer inset `0.0135h`). All other values, including the
 `ring` gap, are authored approximations.
+
+Ring and moat sizes stay at display size while `control_scale` shrinks controls, as on
+a real screen. Each layout therefore keeps gaps and caption offsets at least as wide as
+its widest cue reaches, so a cue never paints over an annotated neighbour; the validator
+rejects any annotated element under the cue outer box other than a background that
+contains the whole focused body.
+
+`plain_buttons` tab widths are drawn per seed so platter aspect spans 1.5 to 4. The
+HCF670 filled-pill rule accepts aspect 2.5 and above, so runs straddle that floor.
 
 Distractors: `authored_border` (an unfocused card or button with a white border),
 `bright_artwork` (near-white low-saturation artwork) and `selected_fill` (a grey
@@ -114,8 +137,7 @@ selected row or tab, `isSelected: true`).
 
 Randomness comes only from `random.Random(seed).random()`, with per-scene seeds derived
 from SHA-256. The same config, generator version and environment produce identical
-bytes. PNG bytes can change with a different zlib or FreeType, so the fixture golden
-test compares hashes only when the recorded environment matches.
+bytes. PNG bytes and text bounds can change with a different Pillow, zlib or FreeType.
 
 ## Commands
 
@@ -127,9 +149,16 @@ PYTHONPATH=scripts python3 -m pytest scripts/test_synth_hcf.py
 ```
 
 `pilot` is 4 families by 3 positions by 2 seeds with all 7 variants (168 frames).
-`small_targets` sizes the focused body to 24, 12, 6 and 3 encoded pixels.
+`small_targets` sizes the resting focused body to 24, 12, 6 and 3 encoded pixels.
+HCF frames hit those sizes exactly; Standard frames grow the body (1.06 to 1.10), so
+their `encodedShortSide` lands slightly above the target, about 25.3 to 26.3 at 24.
 `fixture` regenerates the committed set. `generate` validates the run unless
-`--no-validate` is passed.
+`--no-validate` is passed. Validation needs `jsonschema`; without it the run fails
+unless `--structural-only` is passed, which skips the full v1.3 check.
+
+Install the pinned versions with `pip install -r scripts/requirements-synth-hcf.txt`.
+The fixture golden test compares every field when Pillow, NumPy, zlib and FreeType
+match the fixture's recorded environment, and skips otherwise.
 
 ## To check against real HCF frames
 

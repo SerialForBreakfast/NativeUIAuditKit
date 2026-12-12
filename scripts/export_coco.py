@@ -28,6 +28,7 @@ import json
 import os
 import sys
 import artifact_storage
+from authored_synthetic_guard import is_never_trainable
 import hashlib
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -305,12 +306,16 @@ def main():
         (out_dir / "annotations").mkdir(parents=True, exist_ok=True)
 
     n_pairs = 0
+    refused_synthetic = 0
     for original, png, js in (manifest_pairs(dataset) if args.manifest_members_only else iter_pairs(dataset)):
         n_pairs += 1
         try:
             ann = json.loads(js.read_text())
         except json.JSONDecodeError:
             print(f"  SKIP unreadable JSON: {js.name}")
+            continue
+        if is_never_trainable(ann):
+            refused_synthetic += 1
             continue
 
         rel = f"{original}/{png.name}"
@@ -395,6 +400,7 @@ def main():
     report = {
         "source": str(dataset),
         "pairs": n_pairs,
+        "refused_authored_synthetic": refused_synthetic,
         "images": images_written,
         "boxes_per_class": dict(box_counts),
         "dropped": dict(dropped),

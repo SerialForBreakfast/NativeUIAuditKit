@@ -71,12 +71,15 @@ def _diff_box(first: np.ndarray, second: np.ndarray) -> Optional[Rect]:
 
 
 class _RunChecker:
-    def __init__(self, run_dir: Path) -> None:
+    def __init__(self, run_dir: Path, allow_structural_only: bool) -> None:
         self.run_dir = run_dir
         self.validator, label = _schema_validator()
         self.structure = _structure_check()
         self.categories = {c["name"] for c in json.loads(CATEGORY_MAP_PATH.read_text(encoding="utf-8"))["categories"]}
         self.report = ValidationReport(label)
+        if self.validator is None and not allow_structural_only:
+            self.fail("schema", "jsonschema is not installed, so schema v1.3 was not checked; install "
+                                "scripts/requirements-synth-hcf.txt or pass --structural-only")
         self.annotations: dict[str, dict] = {}
         self.cues: dict[str, dict] = {}
         self.pixels: dict[str, np.ndarray] = {}
@@ -157,6 +160,7 @@ class _RunChecker:
                 self.fail(fid, "annotated focused bounds differ from the cue body")
             if element and element["excluded"]:
                 self.fail(fid, "focused element must not be excluded")
+            self._uncovered_by_cue(fid, ann, focus["elementId"], geometry)
         elif focus["state"] == "no_focus_authored":
             if focused or focus["elementId"] is not None or focus["cue"] is not None:
                 self.fail(fid, "no-focus frame must have no focused element and no cue")
@@ -171,6 +175,19 @@ class _RunChecker:
                 self.fail(fid, "distractor element must not be focused")
             elif element["state"]["isSelected"] != distractor["marksSelected"]:
                 self.fail(fid, "distractor isSelected disagrees with its style")
+
+    def _uncovered_by_cue(self, fid: str, ann: dict, focused_id: str, geometry: dict) -> None:
+        """The focused control is drawn last, so any other annotated element under its cue
+        would be partly painted over while still annotated as unoccluded. Backgrounds that
+        contain the whole focused body are exempt."""
+        outer = _rect(geometry["visibleCueOuterPixels"])
+        body = _rect(geometry["visibleBodyPixels"])
+        for element in ann["elements"]:
+            if element["id"] == focused_id or element["excluded"]:
+                continue
+            box = _rect(element["boundsPixels"])
+            if box.intersects(outer) and not box.contains(body):
+                self.fail(fid, f"{element['id']}: annotated element lies under the focus cue")
 
     def pair(self, pair: dict) -> None:
         first, second = pair["first"], pair["second"]
@@ -208,10 +225,12 @@ class _RunChecker:
             self.fail(where, f"pixels changed outside the subject: changed {changed}, allowed {allowed}")
 
 
-def validate_run(run_dir: Path) -> ValidationReport:
+def validate_run(run_dir: Path, allow_structural_only: bool = False) -> ValidationReport:
+    """Without jsonschema the full v1.3 check cannot run, and the report fails unless
+    ``allow_structural_only`` is set explicitly."""
     run_dir = Path(run_dir)
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
-    checker = _RunChecker(run_dir)
+    checker = _RunChecker(run_dir, allow_structural_only)
     if manifest.get("contract") != "synth-hcf-run-v1":
         checker.fail("manifest", "contract must be synth-hcf-run-v1")
     for row in manifest["frames"]:

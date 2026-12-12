@@ -1,6 +1,6 @@
 {
   "contract": "synth-hcf-cue-v1",
-  "generatorVersion": "synth-hcf-generator-1.0.0",
+  "generatorVersion": "synth-hcf-generator-1.1.0",
   "frameId": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a",
   "sceneId": "settings_list.leading.s1.dark.1080p.seed0",
   "variant": "hcf_focus_a",
@@ -24,7 +24,7 @@
   },
   "annotation": {
     "fileName": "settings_list.leading.s1.dark.1080p.seed0.hcf_focus_a.json",
-    "sha256": "44a956d1fdc0d95c931b1931057eb5889384e02ffb418b690922d4aa461775a3",
+    "sha256": "626757e8e2aa9f2c63fd181c83f22043fb978080fb2b07adee13c30c0b6fc617",
     "schemaVersion": "1.3"
   },
   "profile": {

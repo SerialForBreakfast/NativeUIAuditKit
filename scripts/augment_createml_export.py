@@ -54,6 +54,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from authored_synthetic_guard import is_never_trainable
+
 
 # ---------------------------------------------------------------------------
 # CLI
@@ -218,7 +220,7 @@ def process_split(
         with open(src_json) as f:
             ann_data = json.load(f)
         gp = ann_data.get("generatorProfile", {})
-        if gp.get("templateFamily", "") != template_family:
+        if gp.get("templateFamily", "") != template_family or is_never_trainable(ann_data):
             continue
 
         # Load and convert element annotations

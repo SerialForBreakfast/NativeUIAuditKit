@@ -1,0 +1,7 @@
+# Synthetic HCF generator (scripts/synth_hcf, scripts/synth_hcf_generate.py).
+# Pillow and NumPy are pinned to the versions that built scripts/synth_hcf/fixtures/v1;
+# a different Pillow or FreeType changes PNG bytes and text bounds.
+# Pillow >= 10.1 is the floor for ImageFont.load_default(size=).
+pillow==13.0.0
+numpy==2.5.3
+jsonschema==4.26.0

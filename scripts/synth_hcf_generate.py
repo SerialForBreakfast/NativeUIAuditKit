@@ -39,6 +39,9 @@ def parse_args(argv):
     gen.add_argument("--no-validate", action="store_true")
     val = commands.add_parser("validate", help="check an existing run")
     val.add_argument("run_dir", type=Path)
+    for command in (gen, val):
+        command.add_argument("--structural-only", action="store_true",
+                             help="accept a run checked without jsonschema (weaker than full schema v1.3)")
     return parser.parse_args(argv)
 
 
@@ -63,7 +66,7 @@ def main(argv=None) -> int:
         run_dir = args.out
     else:
         run_dir = args.run_dir
-    report = validate_run(run_dir)
+    report = validate_run(run_dir, allow_structural_only=args.structural_only)
     print(json.dumps(report.as_dict(), indent=2))
     return 0 if report.ok else 1
 

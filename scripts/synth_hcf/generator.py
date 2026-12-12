@@ -18,7 +18,7 @@ from .records import annotation, cue_sidecar, sha256_bytes
 from .render import FrameRequest, render_frame
 from .scenes import FAMILIES, POSITIONS, Scene, SceneSpec, build_scene, control_scale_for_encoded_side
 
-GENERATOR_VERSION = "synth-hcf-generator-1.0.0"
+GENERATOR_VERSION = "synth-hcf-generator-1.1.0"
 RUN_CONTRACT = "synth-hcf-run-v1"
 
 

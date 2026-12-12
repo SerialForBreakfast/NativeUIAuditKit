@@ -18,7 +18,7 @@ TTR 0.4.3 RC is a downstream version. The NUIAK release version remains subject 
 
 ### Added
 
-- A deterministic synthetic HCF generator (`scripts/synth_hcf/`) with matched hard negatives, annotation schema v1.3 output, a cue sidecar contract (`synth-hcf-cue-v1`) and a run validator. Output is development-only and never training or evaluation eligible.
+- A deterministic synthetic HCF generator (`scripts/synth_hcf/`) with matched hard negatives, annotation schema v1.3 output, a cue sidecar contract (`synth-hcf-cue-v1`) and a run validator. Output is development-only and never training or evaluation eligible; `export_tvos_coco.py`, `export_coco.py` and `augment_createml_export.py` now refuse it through `authored_synthetic_guard.py`.
 - Offline release catalog, deterministic ZIP, and archive verification tools.
 - A verified native macOS ZIP extraction probe using `ditto`, without a new dependency.
 - A repository audit and a manual release checklist with separate artifact, privacy, integration, and model gates.

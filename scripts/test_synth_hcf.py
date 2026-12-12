@@ -5,26 +5,34 @@ Run: PYTHONPATH=scripts python3 -m pytest scripts/test_synth_hcf.py
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
 import json
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image
 
+import export_tvos_coco
+from authored_synthetic_guard import is_never_trainable
+from synth_hcf import validate as synth_validate
 from synth_hcf import PRESETS, GenerationConfig, SceneSpec, build_scene, generate, validate_run
 from synth_hcf.cues import CUE_STYLES, FOCUS_WHITE, MOAT_DARK
 from synth_hcf.generator import VARIANTS, environment
 from synth_hcf.geometry import Rect
 from synth_hcf.rng import SeededRng
-from synth_hcf.scenes import FAMILIES, POSITIONS, control_scale_for_encoded_side
+from synth_hcf.scenes import FAMILIES, PLATTER_ASPECT_RANGE, POSITIONS, control_scale_for_encoded_side
 from synth_hcf_generate import main as cli_main
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "synth_hcf" / "fixtures" / "v1"
 PIXEL_KEYS = {"imageSHA256", "sha256", "annotationSHA256", "cueSHA256", "environment"}
+RENDERING_LIBRARIES = ("pillow", "numpy", "zlib", "freetype2")
 
 
 def _strip_pixel_dependent(value):
@@ -83,6 +91,16 @@ class SceneTests(unittest.TestCase):
                     body = scene.control(scene.target_a).body
                     self.assertAlmostEqual(body.encoded_short_side(width, height), target, delta=0.5)
 
+    def test_platter_aspects_straddle_the_proposer_pill_floor(self):
+        aspects = []
+        for seed in range(4):
+            scene = build_scene(SceneSpec("plain_buttons", seed, "middle", supersample=1))
+            aspects += [c.body.width / c.body.height for c in scene.controls if c.kind == "plain"]
+        low, high = PLATTER_ASPECT_RANGE
+        self.assertGreaterEqual(min(aspects), low - 0.05)
+        self.assertLessEqual(max(aspects), high + 0.05)
+        self.assertTrue(any(a < 2.5 for a in aspects) and any(a >= 3.0 for a in aspects))
+
     def test_invalid_specs_are_rejected(self):
         with self.assertRaises(ValueError):
             SceneSpec("not_a_family", 0)
@@ -99,6 +117,16 @@ class GeometryTests(unittest.TestCase):
 
     def test_clipping_keeps_only_the_visible_part(self):
         self.assertEqual(Rect(1800, 10, 200, 50).clipped(1920, 1080), Rect(1800, 10, 120, 50))
+
+
+class SmallTargetTests(_TempDirTestCase):
+    def test_fixed_size_cues_never_cover_annotated_neighbours(self):
+        config = GenerationConfig(families=("poster_shelf", "button_row"), positions=("leading", "middle"),
+                                  seeds=(0,), control_scales=(), encoded_short_sides=(6, 3),
+                                  variants=("hcf_focus_a", "std_focus_a", "hcf_no_focus"), supersample=1)
+        generate(config, self.tmp / "small")
+        report = validate_run(self.tmp / "small")
+        self.assertTrue(report.ok, report.errors)
 
 
 class GeneratedRunTests(_TempDirTestCase):
@@ -236,6 +264,22 @@ class ValidatorTamperTests(_TempDirTestCase):
         self._rewrite_json(frame["cue"], lambda c: c["profile"].update(verified=True, profileEvidenceSHA256="a" * 64))
         self.assertIn("must not claim a verified profile", "\n".join(validate_run(self.run).errors))
 
+    def test_annotated_neighbour_under_the_cue_is_rejected(self):
+        frame = self._frame("hcf_focus_a")
+        cue = json.loads((self.run / frame["cue"]).read_text())
+        outer = cue["focus"]["cue"]["cueOuterPixels"]
+
+        def move_caption(annotation):
+            caption = next(e for e in annotation["elements"] if e["id"].startswith("caption"))
+            caption["boundsPixels"] = dict(caption["boundsPixels"], y=outer["y"] + outer["height"] - 2)
+        self._rewrite_json(frame["annotation"], move_caption)
+        self.assertIn("annotated element lies under the focus cue", "\n".join(validate_run(self.run).errors))
+
+    def test_missing_jsonschema_fails_unless_structural_only_is_allowed(self):
+        with mock.patch.object(synth_validate, "_schema_validator", return_value=(None, "structural-only")):
+            self.assertFalse(validate_run(self.run).ok)
+            self.assertTrue(validate_run(self.run, allow_structural_only=True).ok)
+
     def test_fields_outside_schema_v13_are_rejected(self):
         frame = self._frame("hcf_focus_a", "settings_list")
         self._rewrite_json(frame["annotation"], lambda a: a.update(focusStyle="high_contrast"))
@@ -247,19 +291,42 @@ class ValidatorTamperTests(_TempDirTestCase):
 
 class FixtureGoldenTests(_TempDirTestCase):
     def test_fixture_preset_reproduces_the_committed_fixture(self):
+        committed = json.loads((FIXTURE_DIR / "manifest.json").read_text())
+        current = environment()
+        drift = {name: (committed["environment"].get(name), current.get(name)) for name in RENDERING_LIBRARIES
+                 if committed["environment"].get(name) != current.get(name)}
+        if drift:
+            self.skipTest(f"rendering libraries differ from scripts/requirements-synth-hcf.txt: {drift}")
         fresh = self.tmp / "fresh"
         generate(PRESETS["fixture"], fresh, preset="fixture")
-        committed = json.loads((FIXTURE_DIR / "manifest.json").read_text())
-        same_environment = committed["environment"] == environment()
         for relative in ["manifest.json"] + [row[k] for row in committed["frames"] for k in ("annotation", "cue")]:
             expected = json.loads((FIXTURE_DIR / relative).read_text())
             actual = json.loads((fresh / relative).read_text())
-            if same_environment:
-                self.assertEqual(actual, expected, relative)
-            else:
-                self.assertEqual(_strip_pixel_dependent(actual), _strip_pixel_dependent(expected), relative)
-        if not same_environment:
-            self.skipTest("pixel hashes not compared: Pillow, NumPy, zlib or FreeType differ from the fixture's")
+            expected.pop("environment", None)
+            actual.pop("environment", None)
+            self.assertEqual(actual, expected, relative)
+
+
+class TrainingExportGuardTests(_TempDirTestCase):
+    def test_export_refuses_fixture_annotations(self):
+        manifest = json.loads((FIXTURE_DIR / "manifest.json").read_text())
+        flat = self.tmp / "flat"
+        flat.mkdir()
+        for row in manifest["frames"]:
+            annotation = json.loads((FIXTURE_DIR / row["annotation"]).read_text())
+            self.assertTrue(is_never_trainable(annotation), row["frameId"])
+            shutil.copy(FIXTURE_DIR / row["annotation"], flat / Path(row["annotation"]).name)
+            shutil.copy(FIXTURE_DIR / row["image"], flat / Path(row["image"]).name)
+        out = self.tmp / "yolo"
+        argv = ["export_tvos_coco.py", "--input", str(flat), "--output", str(out)]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(export_tvos_coco.main(), 0)
+        self.assertEqual(sorted(p.name for p in (out / "images").rglob("*.png")), [])
+        self.assertIn(f"Refused {len(manifest['frames'])} authored synthetic", printed.getvalue())
+
+    def test_captured_annotations_are_not_refused(self):
+        self.assertFalse(is_never_trainable({"generatorProfile": {"templateFamily": "TVTestRigFixtureBatch.grid"}}))
+        self.assertFalse(is_never_trainable({}))
 
 
 class CommandLineTests(_TempDirTestCase):

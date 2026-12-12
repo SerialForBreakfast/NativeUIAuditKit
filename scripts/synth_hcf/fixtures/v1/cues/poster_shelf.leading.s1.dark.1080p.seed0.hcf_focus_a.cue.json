@@ -1,6 +1,6 @@
 {
   "contract": "synth-hcf-cue-v1",
-  "generatorVersion": "synth-hcf-generator-1.0.0",
+  "generatorVersion": "synth-hcf-generator-1.1.0",
   "frameId": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a",
   "sceneId": "poster_shelf.leading.s1.dark.1080p.seed0",
   "variant": "hcf_focus_a",
@@ -24,7 +24,7 @@
   },
   "annotation": {
     "fileName": "poster_shelf.leading.s1.dark.1080p.seed0.hcf_focus_a.json",
-    "sha256": "a0b2f490228c3e5123f0c5c91678d41d7f1639c8a17dc44e46cbb07c47d24c3d",
+    "sha256": "17b70666fb0d7872987783c018a3ce589d031a97ddba1c37d77016e040b0e650",
     "schemaVersion": "1.3"
   },
   "profile": {

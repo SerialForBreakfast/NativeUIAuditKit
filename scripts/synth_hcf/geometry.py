@@ -43,6 +43,9 @@ class Rect:
     def contains(self, other: "Rect") -> bool:
         return self.x <= other.x and self.y <= other.y and self.right >= other.right and self.bottom >= other.bottom
 
+    def intersects(self, other: "Rect") -> bool:
+        return self.x < other.right and other.x < self.right and self.y < other.bottom and other.y < self.bottom
+
     def corners(self, supersample: int = 1) -> list[int]:
         """PIL ``[x0, y0, x1, y1]`` with an inclusive far edge."""
         s = supersample

@@ -6,17 +6,21 @@ Register a new family in ``FAMILIES``; nothing else needs to change.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from PIL import ImageFont
 
+from .cues import cue_style, unit_px
 from .geometry import Rect, visible_fraction
 from .rng import SeededRng
 
 POSITIONS = ("leading", "middle", "edge_clipped")
 PROFILES = ("high_contrast", "standard")
 EDGE_VISIBLE_FRACTION = 0.6
+CUE_CLEARANCE_MARGIN_PX = 2
+PLATTER_ASPECT_RANGE = (1.5, 4.0)
 BASE_SHORT_SIDE_1080 = {"poster_shelf": 214, "button_row": 84, "settings_list": 86, "plain_buttons": 70}
 
 
@@ -166,9 +170,25 @@ def _keep(rect: Rect, spec: SceneSpec) -> bool:
     return visible_fraction(rect, spec.width, spec.height) > 0.0
 
 
+def _cue_reach(spec: SceneSpec, cue_by_profile: dict[str, str], resting_extent: float) -> int:
+    """Pixels the widest of the scene's cues reaches past a resting control of
+    ``resting_extent`` along one axis. Ring insets stay at display size while controls
+    scale, so gaps and caption offsets must keep at least this clearance, or the cue
+    would paint over a neighbour that is annotated as unoccluded."""
+    reach = 0
+    for name in cue_by_profile.values():
+        style = cue_style(name)
+        inset = unit_px(style.outer_inset_px, spec.height) if style.outline != "none" else 0
+        reach = max(reach, inset + math.ceil((style.growth - 1) * resting_extent / 2))
+    return reach + CUE_CLEARANCE_MARGIN_PX
+
+
 def _poster_shelf(spec: SceneSpec, rng: SeededRng) -> Scene:
     u, s = spec.unit, spec.control_scale
-    w, h, gap = round(380 * u * s), round(214 * u * s), round(48 * u * s)
+    cues = {"high_contrast": "moat", "standard": "standard_lift"}
+    w, h = round(380 * u * s), round(214 * u * s)
+    gap = max(round(48 * u * s), _cue_reach(spec, cues, w))
+    caption_clearance = _cue_reach(spec, cues, h)
     count = max(6, int(spec.width / (w + gap)) + 3)
     xs, a, b, c = _strip(spec, [w] * count, gap, 80 * u, spec.width, 2, spec.position)
     top = round(400 * u)
@@ -182,20 +202,24 @@ def _poster_shelf(spec: SceneSpec, rng: SeededRng) -> Scene:
         controls.append(Control(f"card{index:02d}", "collectionItem", "card", body, None, 0,
                                 round(12 * u * s), True, ("button",), f"card{index:02d}",
                                 accessibility_label=title))
-        caption = label(f"caption{index:02d}", title, caption_size, x, top + h + 28 * u * s, spec.supersample)
+        caption_y = top + h + 28 * u * s
+        caption_y += max(0, top + h + caption_clearance - text_rect(title, caption_size, x, caption_y,
+                                                                     spec.supersample).y)
+        caption = label(f"caption{index:02d}", title, caption_size, x, caption_y, spec.supersample)
         if _keep(caption.body, spec):
             controls.append(caption)
     return Scene(spec, tuple(controls), f"card{a:02d}", f"card{b:02d}", f"card{c:02d}",
-                 rng.pick(("authored_border", "bright_artwork")),
-                 {"high_contrast": "moat", "standard": "standard_lift"})
+                 rng.pick(("authored_border", "bright_artwork")), cues)
 
 
 def _button_row(spec: SceneSpec, rng: SeededRng) -> Scene:
     u, s = spec.unit, spec.control_scale
     labels = ["Play", "Trailer", "Up Next", "Episodes", "More", "Cast", "Related", "Extras"]
     size = 30 * u * s
+    cues = {"high_contrast": "ring", "standard": "standard_fill"}
     widths = [max(round(200 * u * s), text_width(t, size, spec.supersample) + round(72 * u * s)) for t in labels]
-    h, gap = round(84 * u * s), round(36 * u * s)
+    h = round(84 * u * s)
+    gap = max(round(36 * u * s), _cue_reach(spec, cues, max(widths)))
     xs, a, b, c = _strip(spec, widths, gap, 80 * u, spec.width, 2, spec.position)
     backdrop = Rect(0, 0, spec.width, round(0.6 * spec.height))
     controls = [Control("backdrop", "imageView", "image", backdrop, art_key="backdrop"),
@@ -207,7 +231,7 @@ def _button_row(spec: SceneSpec, rng: SeededRng) -> Scene:
             controls.append(Control(f"button{index:02d}", "primaryButton", "button", body, labels[index], size,
                                     round(12 * u * s), True, ("button",)))
     return Scene(spec, tuple(controls), f"button{a:02d}", f"button{b:02d}", f"button{c:02d}",
-                 "authored_border", {"high_contrast": "ring", "standard": "standard_fill"})
+                 "authored_border", cues)
 
 
 def _settings_list(spec: SceneSpec, rng: SeededRng) -> Scene:
@@ -215,7 +239,9 @@ def _settings_list(spec: SceneSpec, rng: SeededRng) -> Scene:
     labels = ["General", "Accounts", "Video and Audio", "Screen Saver", "AirPlay and HomeKit",
               "Remotes and Devices", "Apps", "Accessibility", "Network", "Privacy and Security",
               "System", "Developer"]
-    h, gap = round(86 * u * s), round(12 * u * s)
+    cues = {"high_contrast": "filled_row", "standard": "standard_fill"}
+    h = round(86 * u * s)
+    gap = max(round(12 * u * s), _cue_reach(spec, cues, h))
     ys, a, b, c = _strip(spec, [h] * len(labels), gap, 180 * u, spec.height, 3, spec.position)
     x, w = round(860 * u), spec.width - round(860 * u) - round(80 * u)
     controls = [Control("icon", "imageView", "image", Rect(round(160 * u), round(300 * u), round(520 * u),
@@ -226,15 +252,18 @@ def _settings_list(spec: SceneSpec, rng: SeededRng) -> Scene:
             controls.append(Control(f"row{index:02d}", "listRow", "row", body, labels[index], 32 * u * s,
                                     round(10 * u * s), True, ("button",)))
     return Scene(spec, tuple(controls), f"row{a:02d}", f"row{b:02d}", f"row{c:02d}",
-                 "selected_fill", {"high_contrast": "filled_row", "standard": "standard_fill"})
+                 "selected_fill", cues)
 
 
 def _plain_buttons(spec: SceneSpec, rng: SeededRng) -> Scene:
     u, s = spec.unit, spec.control_scale
     labels = ["Home", "Movies", "TV Shows", "Sports", "Kids", "Search", "Library", "Settings", "Store", "Live"]
+    cues = {"high_contrast": "platter", "standard": "standard_fill"}
     size = 30 * u * s
-    widths = [text_width(t, size, spec.supersample) + round(64 * u * s) for t in labels]
-    h, gap = round(70 * u * s), round(24 * u * s)
+    h = round(70 * u * s)
+    widths = [max(text_width(t, size, spec.supersample) + round(24 * u * s),
+                  round(rng.uniform(*PLATTER_ASPECT_RANGE) * h)) for t in labels]
+    gap = max(round(24 * u * s), _cue_reach(spec, cues, max(widths)))
     total = sum(widths) + gap * (len(widths) - 1)
     start = max(80 * u, (spec.width - total) / 2) if spec.position != "middle" else 80 * u
     xs, a, b, c = _strip(spec, widths, gap, start, spec.width, 3, spec.position)
@@ -251,7 +280,7 @@ def _plain_buttons(spec: SceneSpec, rng: SeededRng) -> Scene:
         if _keep(body, spec):
             controls.append(Control(f"poster{index:02d}", "imageView", "image", body, art_key=f"poster{index:02d}"))
     return Scene(spec, tuple(controls), f"tab{a:02d}", f"tab{b:02d}", f"tab{c:02d}",
-                 "selected_fill", {"high_contrast": "platter", "standard": "standard_fill"})
+                 "selected_fill", cues)
 
 
 FAMILIES: dict[str, Callable[[SceneSpec, SeededRng], Scene]] = {

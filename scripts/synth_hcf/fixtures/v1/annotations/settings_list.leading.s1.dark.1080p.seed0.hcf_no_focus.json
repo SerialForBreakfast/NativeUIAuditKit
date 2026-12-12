@@ -31,7 +31,7 @@
   "generatorProfile": {
     "templateFamily": "synth-hcf.settings_list",
     "seed": 0,
-    "generatorVersion": "synth-hcf-generator-1.0.0",
+    "generatorVersion": "synth-hcf-generator-1.1.0",
     "isolationTemplate": false,
     "lowDensity": false,
     "simulatorState": {
