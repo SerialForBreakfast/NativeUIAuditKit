@@ -7,7 +7,10 @@ HCF670 scorecard agree on every count. This module adds:
 - percentile intervals from a bootstrap that resamples whole clusters (default `layoutId`), because frames of one
   layout are not independent;
 - gate verdicts from `Research/Contracts/tvbench-hcf-gates-v1.json`.
-A gate passes only when its bootstrap bound clears the threshold and the frames cover enough independent layouts.
+A gate's bound is the worse of the clustered bootstrap bound and the exact one-sided Clopper-Pearson bound, because
+the bootstrap collapses to 0 or 1 when a slice has no errors (protocol section 5: 0 errors in 149 no-focus frames
+for a 2% claim). A gate passes only when that bound clears the threshold, the frames cover enough independent
+layouts, and every scored frame has a captured, unauthored profile.
 Usage: hcf_state_scorer.py FRAMES.json PREDICTIONS.json [--gates GATES.json] [--out scorecard.json]
 """
 import argparse
@@ -18,7 +21,7 @@ import numpy as np
 
 import hcf_metrics670 as hm
 import research_queue as q
-from hcf_frames import STATES, profile_verified, validate_frames
+from hcf_frames import STATES, decision_evidence, profile_verified, validate_frames
 
 PREDICTIONS = 'hcf-predictions-v1'
 SCORECARD = 'hcf-state-scorecard-v1'
@@ -101,14 +104,27 @@ def clustered_bootstrap(outcomes, clusters, iterations=2000, alpha=0.05, seed=67
     return dict(clusters=len(keys), iterations=iterations, alpha=alpha, seed=seed, metrics=result)
 
 
-def gate_verdict(gate, metrics, bootstrap, eligible):
+def exact_bound(gate, totals, alpha):
+    """One-sided exact binomial bound in the gate's direction, from the same counts as the point estimate."""
+    num, den = RATIOS[gate['metric']]
+    if not totals[den]:
+        return None
+    if gate['op'] == '>=':
+        return round(hm.clopper_pearson_lower(totals[num], totals[den], alpha), 4)
+    return round(hm.clopper_pearson_upper(totals[num], totals[den], alpha), 4)
+
+
+def gate_verdict(gate, metrics, totals, bootstrap, eligible):
     value, interval = metrics[gate['metric']], bootstrap['metrics'].get(gate['metric'])
     if value is None or interval is None:
         return dict(gate, value=None, verdict='not_measured')
-    bound = interval['lowerBound'] if gate['op'] == '>=' else interval['upperBound']
+    resampled = interval['lowerBound'] if gate['op'] == '>=' else interval['upperBound']
+    exact = exact_bound(gate, totals, bootstrap['alpha'])
+    bound = min(resampled, exact) if gate['op'] == '>=' else max(resampled, exact)
     point, bounded = OPS[gate['op']](value, gate['threshold']), OPS[gate['op']](bound, gate['threshold'])
     verdict = 'fail' if not point else ('pass' if bounded and eligible else 'provisional_pass')
-    return dict(gate, value=value, bound=bound, pointPass=point, boundPass=bounded, verdict=verdict)
+    return dict(gate, value=value, bound=bound, bootstrapBound=resampled, exactBound=exact, pointPass=point,
+                boundPass=bounded, verdict=verdict)
 
 
 def _metrics(outcomes):
@@ -131,8 +147,9 @@ def score(frames, predictions, gates):
                   'scorer_disagrees_with_hcf_metrics670:' + name)
     boot = gates['bootstrap']
     bootstrap = clustered_bootstrap(outcomes, [f[boot['clusterKey']] for f in frames], boot['iterations'], boot['alpha'], boot['seed'])
-    eligible = reference['overall']['verdictEligible']
-    verdicts = [gate_verdict(g, metrics, bootstrap, eligible) for g in gates['gates']]
+    evidence = all(decision_evidence(f) for f in frames)
+    eligible = reference['overall']['verdictEligible'] and evidence
+    verdicts = [gate_verdict(g, metrics, totals, bootstrap, eligible) for g in gates['gates']]
     slices = {}
     for state in ('focused_cue_obscured', 'unknown'):
         members = [(f, r) for f, r in zip(frames, rows) if f['focusState'] == state]
@@ -144,18 +161,25 @@ def score(frames, predictions, gates):
     by_resolution = {}
     for label in sorted({f['resolution'] for f in frames}):
         by_resolution[label] = _metrics([o for o, f in zip(outcomes, frames) if f['resolution'] == label])[0]
+    per_seed = {}
+    for seed in sorted({f['seed'] for f in frames if f['seed'] is not None}):
+        members = [o for o, f in zip(outcomes, frames) if f['seed'] == seed]
+        counts, values = _metrics(members)
+        per_seed[str(seed)] = dict(frames=len(members), counts=counts, metrics=values)
     gated = [v for v in verdicts if v['verdict'] != 'not_measured']
     overall = ('fail' if violations or any(v['verdict'] == 'fail' for v in verdicts) else
                'pass' if gated and len(gated) == len(verdicts) and all(v['verdict'] == 'pass' for v in verdicts) else
                'provisional')
-    return dict(version=SCORECARD, verdict=overall, decisionEligible=eligible,
+    return dict(version=SCORECARD, verdict=overall, decisionEligible=eligible, gatesStatus=gates.get('status'),
+                profileSources={source: sum(f['profileSource'] == source for f in frames) for source in ('capture', 'declaration', 'authored')},
+                authoredFrames=sum(f['authored'] for f in frames),
                 independentLayouts=reference['overall']['independentLayouts'], minIndependentLayouts=gates['minIndependentLayouts'],
                 stateCounts={s: sum(f['focusState'] == s for f in frames) for s in STATES}, counts=totals, metrics=metrics,
                 clopperPearson95={k: reference['overall'][k + 'CI95'] for k in ('hcPrecision', 'hcCoverage', 'hcCorrectCoverage', 'noFocusFalseRate')},
                 noFocusStatus=reference['overall']['noFocusStatus'], bootstrap=bootstrap, gates=verdicts,
-                reportOnly=[gate_verdict(g, metrics, bootstrap, eligible) for g in gates.get('reportOnly', [])],
+                reportOnly=[gate_verdict(g, metrics, totals, bootstrap, eligible) for g in gates.get('reportOnly', [])],
                 slices=slices, profileGate=dict(unverifiedFrames=len(unverified), hcPicksOnUnverified=violations),
-                byResolution=by_resolution, equalAppMeans=reference['equalAppMeans'],
+                byResolution=by_resolution, perSeed=per_seed, equalAppMeans=reference['equalAppMeans'],
                 perApp={app: {k: m[k] for k in ('focusedScreens', 'verifiedNoFocusScreens', 'hcPicksAll', 'hcPicksCorrect',
                                                  'noFocusFalsePicks', 'lowStatisticalWeight')} for app, m in reference['perApp'].items()})
 

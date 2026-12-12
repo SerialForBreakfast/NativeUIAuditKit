@@ -40,6 +40,8 @@ class TemplateTests(unittest.TestCase):
         self.queue = Path(tempfile.mkdtemp(dir=self.root, prefix='queue-'))
 
     def description(self, arm, ident=None, **parameters):
+        if arm in ('h3-arm-s', 'hardneg'):
+            parameters.setdefault('allowAuthoredTraining', True)
         doc = dict(version=t.VERSION, id=ident or 'fx-' + arm, owner='test-NUIAK', arm=arm,
                    question='Does the arm run end to end on drawn fixtures?',
                    decision='Plumbing only: require a scorecard with every gate evaluated. No accuracy claim.',
@@ -96,13 +98,28 @@ class TemplateTests(unittest.TestCase):
         doc = self.description('hcf-rules')
         cases = [(dict(arm='other'), 'arm_unknown'), (dict(command='rm'), 'description_fields'),
                  (dict(parameters=dict(threshold=1)), 'parameters_fields'), (dict(parameters=dict(margin='wide')), 'parameter_type'),
-                 (dict(evalRoles=['train']), 'eval_roles'), (dict(version='v0'), 'description_version')]
+                 (dict(evalRoles=['train']), 'eval_roles'), (dict(evalRoles=['sealed-test']), 'eval_roles'),
+                 (dict(version='v0'), 'description_version')]
         for change, reason in cases:
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 t.build(dict(doc, **change))
         hard = self.description('hardneg', negatives='plain')
         with self.assertRaisesRegex(ValueError, 'crops_negatives_mismatch'):
             t.build(dict(hard, crops=t.pin(self.root / 'hard' / 'crops.json')))
+
+    def test_training_on_authored_frames_needs_the_development_flag(self):
+        for arm in ('hardneg', 'h3-arm-s'):
+            with self.subTest(arm=arm), self.assertRaisesRegex(ValueError, 'authored_frames_in_training'):
+                t.build(self.description(arm, allowAuthoredTraining=False))
+
+    def test_crop_role_must_match_its_frame(self):
+        crops = q.load(self.root / 'hard' / 'crops.json')
+        row = next(r for r in crops['rows'] if r['role'] == 'train')
+        row['role'] = 'development'
+        q.save(self.root / 'mismatch.json', crops, replace=True)
+        doc = self.description('hardneg')
+        with self.assertRaisesRegex(ValueError, 'crops_role_mismatch:' + row['id']):
+            t.build(dict(doc, crops=t.pin(self.root / 'mismatch.json')))
 
     def test_changed_frames_block_build(self):
         doc = self.description('hcf-rules')
@@ -120,6 +137,8 @@ class TemplateTests(unittest.TestCase):
 
     def test_rules_arm_end_to_end(self):
         card, _ = self.run_arm(self.description('hcf-rules'))
+        self.assertFalse(card['decisionEligible'])
+        self.assertEqual(card['profileSources']['declaration'], card['stateCounts'] and sum(card['stateCounts'].values()))
         self.assertEqual(card['metrics']['noFocusFalseRate'], 0.0)
         self.assertEqual(card['profileGate']['hcPicksOnUnverified'], 0)
 
@@ -130,6 +149,7 @@ class TemplateTests(unittest.TestCase):
         _, jobs = self.run_arm(self.description('h3-arm-s', epochs=5))
         receipt = q.load(self.queue / 'jobs' / jobs[0] / 'attempts/1/out/model.json')
         self.assertFalse(receipt['modelAccepted'])
+        self.assertTrue(receipt['developmentOnly'])
         self.assertGreater(receipt['trainScreens'], 0)
 
     def test_h3_arm_f_end_to_end(self):

@@ -7,11 +7,13 @@ import hcf_state_scorer as s
 HASH = 'a' * 64
 
 
-def frame(ident, state, layout, box=(100, 100, 200, 100), style='high_contrast', app='app-a'):
+def frame(ident, state, layout, box=(100, 100, 200, 100), style='high_contrast', app='app-a', seed=1,
+          profile_source='capture', authored=False):
     return dict(id=ident, image=dict(path='unused.png', sha256=HASH), width=1920, height=1080, focusState=state,
                 targetBox=list(box) if state == 'focused' else None, visibility='visible' if state == 'focused' else None,
-                controls=[], layoutId=layout, layoutFamily=layout.split('/')[0], app=app, resolution='1080p',
-                role='development', focusStyle=style, profileEvidenceSHA256=HASH, source='test')
+                controls=[], layoutId=layout, layoutFamily=layout.split('/')[0], seed=seed, app=app, resolution='1080p',
+                role='development', focusStyle=style, profileEvidenceSHA256=HASH, profileSource=profile_source,
+                authored=authored, source='test')
 
 
 def pick(f, box=None, band=s.HC):
@@ -26,19 +28,49 @@ def corpus(layouts=40, per_layout=2):
     return frames
 
 
+def perfect(frames):
+    return {f['id']: pick(f) if f['focusState'] == 'focused' else dict(id=f['id'], band='no_pick', box=None, score=None)
+            for f in frames}
+
+
 class ScoreTests(unittest.TestCase):
     def setUp(self):
         self.gates = s.load_gates()
 
-    def test_perfect_policy_passes_every_gate(self):
+    def test_perfect_policy_on_few_frames_stays_provisional(self):
+        # 27 no-focus frames with no errors: the bootstrap upper bound is 0, the exact bound is about 0.105.
         frames = corpus()
-        rows = {f['id']: pick(f) if f['focusState'] == 'focused' else dict(id=f['id'], band='no_pick', box=None, score=None)
-                for f in frames}
-        card = s.score(frames, rows, self.gates)
-        self.assertEqual(card['verdict'], 'pass')
+        card = s.score(frames, perfect(frames), self.gates)
+        self.assertEqual(card['verdict'], 'provisional')
         self.assertTrue(card['decisionEligible'])
-        self.assertEqual([g['verdict'] for g in card['gates']], ['pass', 'pass', 'pass'])
+        gate = {g['id']: g for g in card['gates']}['no-focus-false-picks']
+        self.assertEqual((gate['value'], gate['bootstrapBound'], gate['verdict']), (0.0, 0.0, 'provisional_pass'))
+        self.assertGreater(gate['exactBound'], 0.02)
         self.assertEqual(card['bootstrap']['clusters'], 40)
+
+    def test_perfect_policy_passes_once_counts_support_the_gates(self):
+        # 160 no-focus frames with no errors: the exact one-sided bound is under 2% (149 is the protocol minimum).
+        frames = corpus(layouts=160, per_layout=3)
+        card = s.score(frames, perfect(frames), self.gates)
+        self.assertEqual(card['stateCounts']['verified_no_focus'], 160)
+        self.assertEqual([g['verdict'] for g in card['gates']], ['pass', 'pass', 'pass'])
+        self.assertEqual(card['verdict'], 'pass')
+
+    def test_declared_or_authored_profiles_are_never_decision_evidence(self):
+        for change in (dict(profile_source='declaration'), dict(profile_source='authored', authored=True), dict(authored=True)):
+            with self.subTest(**change):
+                frames = corpus(layouts=160, per_layout=3)
+                frames[0] = frame(frames[0]['id'], frames[0]['focusState'], frames[0]['layoutId'], **change)
+                card = s.score(frames, perfect(frames), self.gates)
+                self.assertFalse(card['decisionEligible'])
+                self.assertEqual(card['verdict'], 'provisional')
+
+    def test_scorecard_carries_gate_status_and_per_seed_table(self):
+        frames = [dict(f, seed=n % 2) for n, f in enumerate(corpus())]
+        card = s.score(frames, perfect(frames), self.gates)
+        self.assertEqual(card['gatesStatus'], self.gates['status'])
+        self.assertEqual(sorted(card['perSeed']), ['0', '1'])
+        self.assertEqual(sum(row['frames'] for row in card['perSeed'].values()), len(frames))
 
     def test_no_focus_false_picks_fail_precision_and_false_pick_gates(self):
         frames = corpus()
@@ -48,7 +80,7 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(card['verdict'], 'fail')
         self.assertEqual(verdicts['no-focus-false-picks'], 'fail')
         self.assertEqual(verdicts['hcf-precision'], 'fail')
-        self.assertEqual(verdicts['ttr-correct-picks'], 'pass')
+        self.assertEqual(verdicts['ttr-correct-picks'], 'provisional_pass')
         self.assertEqual(card['counts']['noFocusPick'], card['counts']['noFocus'])
 
     def test_wrong_box_is_a_gated_pick_but_not_correct(self):
@@ -81,7 +113,8 @@ class ScoreTests(unittest.TestCase):
         rows = {f['id']: pick(f) if f['focusState'] != 'verified_no_focus' else dict(id=f['id'], band='no_pick', box=None, score=None)
                 for f in frames}
         card = s.score(frames, rows, self.gates)
-        self.assertEqual(card['verdict'], 'pass')
+        self.assertEqual(card['verdict'], 'provisional')
+        self.assertNotIn('fail', [g['verdict'] for g in card['gates']])
         self.assertEqual(card['slices']['unknown']['hcPicks'], 1)
         self.assertEqual(card['slices']['focused_cue_obscured']['hcPicks'], 1)
 

@@ -22,24 +22,34 @@ its detections enter this template as an `hcf-detections-v1` file with the detec
 ## Contracts
 
 - `hcf-frames-v1` (`scripts/hcf_frames.py`): one record per frame with one of the four protocol states, the target box,
-  layout and family, role, resolution, focus style and profile evidence. Built from annotation schema v1.3 sidecars.
+  layout, family and seed, role, resolution, focus style, profile evidence, `profileSource` (`capture`, `declaration`
+  or `authored`) and `authored`. Built from annotation schema v1.3 sidecars, in a flat directory or a synthetic run
+  (`annotations/`, `images/`, `cues/`). `layoutId` never includes the seed: the layout family, or family and position
+  for a synthetic run. A focused control clipped only by the image edge stays `focused` with visibility `clipped`.
 - `hcf-profile-declaration-v1`: schema v1.3 has no HCF focus style and no frame-level "no focus is verified" field.
-  A small declaration file supplies both for a set of sidecars. Its SHA-256 becomes `profileEvidenceSHA256`.
-  For synthetic frames that hash proves only which declaration was used, not that HCF was on. Real captures need
-  real settings evidence.
+  A small declaration file supplies the "no focus" meaning, whether the frames are authored, and the focus style when
+  no `synth-hcf-cue-v1` sidecar gives one per frame (then annotation `increaseContrast` must agree with it). Its
+  SHA-256 becomes `profileEvidenceSHA256` so the HCF proposer can run. Declared and authored profiles are never
+  decision evidence: only `profileSource` `capture` on unauthored frames can make a scorecard decision eligible.
 - Roles come from a hash of the layout family (60/10/30 train, calibration, development), so one layout family never
-  crosses roles. Sealed test is never assigned automatically.
+  crosses roles. Sealed test is never assigned automatically, and templates never score it (protocol section 6.6).
+- Training steps (hardneg retrain, H3 arm S selector refit) refuse authored frames unless the description sets
+  `allowAuthoredTraining`; the receipt then says `developmentOnly`. Every crop row's role must match its frame's role.
 - `hcf-predictions-v1`: one row per evaluation frame with a band (`high_confidence_focused`, `low_confidence`,
   `no_pick`, `profile_unverified`). Only the first band is a pick.
 - `hcf-state-scorecard-v1` (`scripts/hcf_state_scorer.py`): protocol metrics, Clopper-Pearson intervals from
   `hcf_metrics670`, a clustered bootstrap by `layoutId`, per-resolution and per-app slices, the obscured and unknown
-  slices, and a profile gate. Any pick on an unverified frame fails the arm.
+  slices, a per-seed table, and a profile gate. Any pick on an unverified frame fails the arm. The gates file's
+  `status` is copied into every scorecard.
 - Gates live in `Research/Contracts/tvbench-hcf-gates-v1.json`:
   - `ttr-correct-picks`: HC correct coverage at least 0.95. Reading TTR's "95% picks" this way needs Joe's confirmation.
   - `hcf-precision`: HC precision at least 0.98.
   - `no-focus-false-picks`: at most 0.02 of verified no-focus frames get a pick.
-  - A gate passes only when the point value and the one-sided 95% bootstrap bound both pass and at least 30
-    independent layouts were scored; with fewer layouts a passing gate reads `provisional_pass`.
+  - A gate's bound is the worse of the one-sided 95% clustered bootstrap bound and the exact one-sided
+    Clopper-Pearson bound, because the bootstrap collapses to 0 or 1 when nothing fails. So a 2% no-focus claim
+    needs at least 149 error-free no-focus frames, and a 98% precision claim at least 149 correct picks.
+  - A gate passes only when the point value and that bound both pass, at least 30 independent layouts were scored,
+    and every scored frame is decision evidence; otherwise a passing gate reads `provisional_pass`.
 
 ## Running it
 
@@ -70,9 +80,12 @@ Verified on Linux (4 CPU): pytest for every module, and real queue runs of all f
 drawn fixtures (`scripts/hcf_fixture_frames.py`, 40 layouts). The packed selector reproduces
 `predict_comparative_on_detections`. The Core ML package converts and passes the size gate.
 
+The frame adapter also maps the synthetic generator's committed fixtures (PR 5, `synth-hcf-cue-v1`) through the
+annotation 1.3 and cue sidecar contracts; that test skips when those fixtures are not in the checkout. Drawn fixture
+sidecars pass the full Draft 7 annotation 1.3 schema when `jsonschema` is installed.
+
 Not verified: any accuracy (fixtures are drawn with the exact cue the rules look for), Core ML prediction parity,
-Swift crop parity, real labeled frames, and the sibling synthetic generator's output. That generator's sidecars enter
-only through annotation schema v1.3 plus a declaration file; nothing here imports its scripts.
+Swift crop parity, and real labeled frames. Nothing here imports the generator's scripts.
 
 ## Decision rule for real runs (to fix before registration)
 

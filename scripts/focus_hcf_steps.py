@@ -71,11 +71,15 @@ def selector_fit_at(config):
     frames, _ = eval_frames(config)
     detections, class_names = _detections(config)
     p = config['parameters']
-    screens, skipped = pol.selector_screens([f for f in frames if f['role'] == 'train'], detections, class_names, p['nested'])
+    from focus_hcf_templates import require_training_frames
+    train = [f for f in frames if f['role'] == 'train']
+    require_training_frames(train, p)
+    screens, skipped = pol.selector_screens(train, detections, class_names, p['nested'])
     bundle = cf.fit_comparative_selector(screens, seed=p['seed'], epochs=p['epochs'])
     torch.save(pol.pack_selector(bundle), OUT / 'selector.pt')
     q.save(OUT / 'model.json', dict(version='hcf-selector-receipt-v1', path=str(OUT / 'selector.pt'), sha256=q.digest(OUT / 'selector.pt'),
-           trainScreens=len(screens), skipped=skipped, trainStats=bundle['trainStats'], modelAccepted=False), replace=True)
+           trainScreens=len(screens), skipped=skipped, trainStats=bundle['trainStats'],
+           developmentOnly=any(f['authored'] for f in train), modelAccepted=False), replace=True)
     q.save(OUT / 'artifact-receipt.json', dict(version='research-artifact-v1', outputs=[
         dict(path=name, sha256=q.digest(OUT / name)) for name in ('selector.pt', 'model.json')]), replace=True)
 
@@ -106,15 +110,21 @@ def focused_decode_at(config):
 def train_at(config):
     import focus_ring_cpu as frc
     p = config['parameters']
+    from focus_hcf_templates import require_training_frames
     crops = checked(config['crops'])
-    for row in frc.validate_crops(q.load(crops)):
+    rows = frc.validate_crops(q.load(crops))
+    for row in rows:
         checked(dict(path=row['path'], sha256=row['sha256']))
+    frames = {f['id']: f for f in eval_frames(config)[0]}
+    trained = [frames[r['frame']] for r in rows]
+    require_training_frames(trained, p)
     report = frc.train(crops, checked(config['initialization']), OUT, p['epochs'], p['seed'], p['threads'])
     export = frc.export(OUT / 'final.pt', OUT / 'coreml', config['id'],
                         [r for r in frc.validate_crops(q.load(crops)) if r['role'] == 'development'][:16])
     q.save(OUT / 'model.json', dict(version='focus-ring-cpu-receipt-v1', path=str(OUT / 'final.pt'), sha256=report['weightsSHA256'],
            coreml=dict(package='coreml/FocusRingDetector.mlpackage', sizeBytes=export['size_bytes'],
-                       predictionChecked=export['coremlPredictionChecked']), modelAccepted=False), replace=True)
+                       predictionChecked=export['coremlPredictionChecked']),
+           developmentOnly=any(f['authored'] for f in trained), modelAccepted=False), replace=True)
 
 
 def score_at(config):
@@ -130,7 +140,12 @@ def score_at(config):
              f"{card['independentLayouts']} of {card['minIndependentLayouts']} layouts)", '',
              '| Gate | Value | Bound | Verdict |', '|---|---|---|---|']
     lines += [f"| {g['id']} {g['op']} {g['threshold']} | {g.get('value')} | {g.get('bound')} | {g['verdict']} |" for g in card['gates']]
-    lines += ['', 'State counts: ' + json.dumps(card['stateCounts']), '']
+    lines += ['', 'Gates status: ' + str(card['gatesStatus']), '', 'State counts: ' + json.dumps(card['stateCounts']), '']
+    if card['perSeed']:
+        lines += ['| Seed | Frames | hcPrecision | hcCorrectCoverage | noFocusFalseRate |', '|---|---|---|---|---|']
+        lines += [f"| {seed} | {row['frames']} | {row['metrics']['hcPrecision']} | {row['metrics']['hcCorrectCoverage']} | "
+                  f"{row['metrics']['noFocusFalseRate']} |" for seed, row in card['perSeed'].items()]
+        lines.append('')
     (OUT / 'scorecard.md').write_text('\n'.join(lines))
 
 
