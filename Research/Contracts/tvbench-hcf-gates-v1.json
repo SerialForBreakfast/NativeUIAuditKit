@@ -1,0 +1,49 @@
+{
+  "version": "tvbench-hcf-gates-v1",
+  "protocol": "tvbench-hcf-protocol-v1",
+  "status": "Draft. The ttr-correct-picks reading of TTR's 95% gate needs Joe's confirmation.",
+  "iouThreshold": 0.5,
+  "minIndependentLayouts": 30,
+  "bootstrap": {
+    "iterations": 2000,
+    "alpha": 0.05,
+    "seed": 670,
+    "clusterKey": "layoutId"
+  },
+  "gates": [
+    {
+      "id": "ttr-correct-picks",
+      "metric": "hcCorrectCoverage",
+      "op": ">=",
+      "threshold": 0.95,
+      "owner": "TTR",
+      "meaning": "At least 95% of verified focused screens receive a correct high-confidence pick."
+    },
+    {
+      "id": "hcf-precision",
+      "metric": "hcPrecision",
+      "op": ">=",
+      "threshold": 0.98,
+      "owner": "TTR",
+      "meaning": "At least 98% of high-confidence picks are correct, including picks on verified_no_focus screens."
+    },
+    {
+      "id": "no-focus-false-picks",
+      "metric": "noFocusFalseRate",
+      "op": "<=",
+      "threshold": 0.02,
+      "owner": "TTR",
+      "meaning": "At most 2% of verified_no_focus screens receive a high-confidence pick."
+    }
+  ],
+  "reportOnly": [
+    {
+      "id": "protocol-coverage",
+      "metric": "hcCoverage",
+      "op": ">=",
+      "threshold": 0.9,
+      "owner": "tvbench-hcf-protocol-v1",
+      "meaning": "Product coverage target from protocol section 5."
+    }
+  ]
+}

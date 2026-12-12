@@ -29,6 +29,9 @@ TTR 0.4.3 RC is a downstream version. The NUIAK release version remains subject 
 
 - Research queue tooling: restarts of exhausted jobs with larger limits, maintainer limit overrides, and restart time estimates.
 - A safe dashboard restart script, a light `/api/health` endpoint, and a shared dashboard snapshot cache.
+- Focus and HCF queue templates for five arms (rules, rules plus FocusRing, H3 arm S, H3 arm F, HARDNEG596), a four-state
+  HCF scorer with TTR gates and clustered bootstrap intervals, and a CPU FocusRing retrain with Core ML export
+  (`Research/Plans/FocusHCFTemplates.md`).
 
 No model weights, inference thresholds, or navigation policy change.
 Optional downloads and the complete installation lifecycle remain unfinished. These entries do not claim public release approval.

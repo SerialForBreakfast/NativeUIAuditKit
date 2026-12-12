@@ -108,8 +108,9 @@ def build(doc):
     return specs
 
 
-def register(doc, queue=q.QUEUE):
-    specs = build(doc)
+def register(doc, queue=q.QUEUE, builder=None):
+    """Submit `builder(doc)` (default: this module's campaign) under template-registrations/<id>; idempotent."""
+    specs = (builder or build)(doc)
     queue = q.local_path(q.ROOT, q.relative(Path(queue)))
     queue.mkdir(parents=True, exist_ok=True)
     with q.host_lock(queue / 'template-registration.lock'):
